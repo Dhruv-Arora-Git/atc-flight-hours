@@ -286,10 +286,20 @@ export function computeOverallAnalytics(
     const bySubjectHours: Record<string, number> = {};
 
     if (fin) {
+      totalMs += fin.totalRecordedMs;
+      for (const entry of fin.entries) {
+        subjectTotals.set(
+          entry.subjectId,
+          (subjectTotals.get(entry.subjectId) ?? 0) + entry.recordedMs
+        );
+        bySubjectHours[entry.subjectId] =
+          (bySubjectHours[entry.subjectId] ?? 0) +
+          Number(msToHours(entry.recordedMs).toFixed(2));
+      }
+
       if (fin.isSickDay) {
         sickDaysCount += 1;
       } else {
-        totalMs += fin.totalRecordedMs;
         if (fin.totalRecordedMs > 0) {
           activeStudyDays += 1;
           if (!highestDay || fin.totalRecordedMs > highestDay.ms) {
@@ -301,25 +311,12 @@ export function computeOverallAnalytics(
         }
         if (fin.totalRecordedMs >= minMs) goalAchievedDays += 1;
         if (fin.totalRecordedMs >= targetMs) targetAchievedDays += 1;
-
-        for (const entry of fin.entries) {
-          subjectTotals.set(
-            entry.subjectId,
-            (subjectTotals.get(entry.subjectId) ?? 0) + entry.recordedMs
-          );
-          bySubjectHours[entry.subjectId] =
-            (bySubjectHours[entry.subjectId] ?? 0) +
-            Number(msToHours(entry.recordedMs).toFixed(2));
-        }
       }
     }
 
     return {
       studyDate,
-      hours:
-        fin && !fin.isSickDay
-          ? Number(msToHours(fin.totalRecordedMs).toFixed(2))
-          : 0,
+      hours: fin ? Number(msToHours(fin.totalRecordedMs).toFixed(2)) : 0,
       targetHours: settings.targetDailyHours,
       minHours: settings.minDailyHours,
       isSickDay: fin?.isSickDay ?? anyRep?.isSickDay ?? false,
@@ -398,7 +395,6 @@ export function computeSubjectAnalytics(
     const fin = finalizedMap.get(studyDate);
     if (fin?.isSickDay) {
       sickDays += 1;
-      return { studyDate, hours: 0 };
     }
     const ms =
       fin?.entries
@@ -407,9 +403,11 @@ export function computeSubjectAnalytics(
 
     if (ms > 0) {
       totalMs += ms;
-      activeDays += 1;
-      if (!highestDay || ms > highestDay.ms) highestDay = { studyDate, ms };
-      if (!lowestDay || ms < lowestDay.ms) lowestDay = { studyDate, ms };
+      if (!fin?.isSickDay) {
+        activeDays += 1;
+        if (!highestDay || ms > highestDay.ms) highestDay = { studyDate, ms };
+        if (!lowestDay || ms < lowestDay.ms) lowestDay = { studyDate, ms };
+      }
     }
     return {
       studyDate,
@@ -418,7 +416,7 @@ export function computeSubjectAnalytics(
   });
 
   const finalizedDatesSet = new Set(
-    dates.filter((d) => finalizedMap.has(d) && !finalizedMap.get(d)!.isSickDay)
+    dates.filter((d) => finalizedMap.has(d))
   );
   const sessionCount = sessions.filter(
     (s) => s.subjectId === subject.id && finalizedDatesSet.has(s.studyDate)
@@ -573,11 +571,54 @@ export function computeMilestonesSummary(
         runningStreak = 0;
         continue;
       }
+      const dayHours = msToHours(r.totalRecordedMs);
+
       if (r.isSickDay) {
+        // Sick day preserves streak continuity & still credits any recorded study hours toward lifetime/subject totals
+        if (dayHours > 0) {
+          finalizedActiveDays += 1;
+          markCompleted('first-clearance', d);
+        }
+        cumulativeHours += dayHours;
+        if (cumulativeHours >= 25) markCompleted('lifetime-25', d);
+        if (cumulativeHours >= 100) markCompleted('lifetime-100', d);
+        if (cumulativeHours >= 250) markCompleted('lifetime-250', d);
+        if (cumulativeHours >= 500) markCompleted('lifetime-500', d);
+        if (cumulativeHours >= 1000) markCompleted('lifetime-1000', d);
+
+        const { startDate: wkStart } = getWeekBounds(d);
+        const nextWkHours = (weeklyHoursMap.get(wkStart) ?? 0) + dayHours;
+        weeklyHoursMap.set(wkStart, nextWkHours);
+        if (nextWkHours > maxWeekHours) maxWeekHours = nextWkHours;
+        if (nextWkHours >= settings.weeklyTargetHours) {
+          markCompleted('weekly-controller', d);
+        }
+
+        for (const entry of r.entries) {
+          const name = (
+            subjectIdToName.get(entry.subjectId) ?? entry.subjectNameSnapshot
+          )
+            .trim()
+            .toLowerCase();
+          const nextSubHrs =
+            (subjectHoursMap.get(name) ?? 0) + msToHours(entry.recordedMs);
+          subjectHoursMap.set(name, nextSubHrs);
+          if (nextSubHrs > maxAnySubjectHours) maxAnySubjectHours = nextSubHrs;
+          if (name === 'physics' && nextSubHrs >= 100) {
+            markCompleted('subject-physics-100', d);
+          }
+          if (name === 'mathematics' && nextSubHrs >= 100) {
+            markCompleted('subject-math-100', d);
+          }
+          if (name === 'english' && nextSubHrs >= 50) {
+            markCompleted('subject-english-50', d);
+          }
+          if (nextSubHrs >= 100) {
+            markCompleted('subject-mastery-100', d);
+          }
+        }
         continue;
       }
-
-      const dayHours = msToHours(r.totalRecordedMs);
       if (dayHours > 0) {
         finalizedActiveDays += 1;
         markCompleted('first-clearance', d);

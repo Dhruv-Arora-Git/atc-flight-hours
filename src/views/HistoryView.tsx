@@ -354,7 +354,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     </span>
                   )}
                   {isSick && (
-                    <span className="text-[10px] text-sky-300">Sick</span>
+                    <span className="font-mono-timer text-[10px] text-sky-300">
+                      {totalMs > 0 ? formatDurationHM(totalMs) : 'Sick'}
+                    </span>
                   )}
                 </button>
               );
@@ -419,33 +421,33 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </span>
             </div>
 
-            {selectedReport?.isSickDay ? (
+            {selectedReport?.isSickDay && (
               <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 p-4 text-sm text-sky-200">
                 <div className="font-medium">Marked as Sick / Recovery Day</div>
                 <p className="mt-1 text-xs text-sky-300/80">
                   {selectedReport.sickDayReason ||
-                    'Exempt from daily goals while preserving streak continuity.'}
+                    'Exempt from daily goals while preserving streak continuity and recording actual study time.'}
                 </p>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-                <div className="text-xs text-zinc-400">
-                  {selectedReport?.status === 'finalized'
-                    ? 'Finalized Total Study Time'
-                    : 'Recorded Session Time (Pending Finalization)'}
-                </div>
-                <div className="font-mono-timer mt-1 text-2xl font-semibold text-zinc-100">
-                  {formatDurationHM(
-                    selectedReport?.status === 'finalized'
-                      ? selectedReport.totalRecordedMs
-                      : selectedSessionTotalMs
-                  )}
-                </div>
               </div>
             )}
 
+            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+              <div className="text-xs text-zinc-400">
+                {selectedReport?.status === 'finalized'
+                  ? 'Finalized Total Study Time'
+                  : 'Recorded Session Time (Pending Finalization)'}
+              </div>
+              <div className="font-mono-timer mt-1 text-2xl font-semibold text-zinc-100">
+                {formatDurationHM(
+                  selectedReport?.status === 'finalized'
+                    ? selectedReport.totalRecordedMs
+                    : selectedSessionTotalMs
+                )}
+              </div>
+            </div>
+
             {/* Breakdown / Entries */}
-            {selectedReport && selectedReport.entries.length > 0 && !selectedReport.isSickDay && (
+            {selectedReport && selectedReport.entries.length > 0 && (
               <div>
                 <h4 className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
                   Report Breakdown
@@ -692,9 +694,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                 <div className="flex items-center gap-3">
                   <span className="font-mono-timer text-xs font-semibold text-zinc-200">
-                    {item.status === 'sick'
-                      ? 'Sick Day'
-                      : formatDurationHM(item.totalMs)}
+                    {item.totalMs > 0
+                      ? formatDurationHM(item.totalMs)
+                      : item.status === 'sick'
+                        ? 'Sick Day'
+                        : '0m'}
                   </span>
                   <button
                     onClick={(e) => {

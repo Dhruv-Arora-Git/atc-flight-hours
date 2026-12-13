@@ -1122,7 +1122,8 @@ export async function saveDailyReportToCloud(
     (sum, e) => sum + Math.max(0, e.recordedMs),
     0
   );
-  const totalRecordedMs = params.isSickDay ? 0 : entriesMs + miniTasksMs;
+  // Record actual study time even on sick days (sick day only exempts goal/streak penalty)
+  const totalRecordedMs = entriesMs + miniTasksMs;
 
   const editHistory = [...(existing?.editHistory ?? [])];
   if (existing?.status === 'finalized' && params.status === 'finalized') {
@@ -1221,6 +1222,19 @@ export async function toggleSickDayInCloud(
   updatedUnlocks: AchievementUnlock[];
 }> {
   if (isSickDay) {
+    const entries =
+      context.existingReport?.entries && context.existingReport.entries.length > 0
+        ? context.existingReport.entries
+        : buildReportEntriesForDate(
+            studyDate,
+            context.sessions,
+            context.subjects,
+            context.existingReport
+          );
+    const miniTasks =
+      context.existingReport?.miniTasks ??
+      getMiniTasksForDate(context.settings, context.existingReport);
+
     const res = await saveDailyReportToCloud(
       adapter,
       userId,
@@ -1229,7 +1243,8 @@ export async function toggleSickDayInCloud(
         status: 'finalized',
         isSickDay: true,
         sickDayReason: reason || 'Rest & recovery',
-        entries: context.existingReport?.entries ?? [],
+        entries,
+        miniTasks,
         dayNotes: context.existingReport?.dayNotes,
         editReason:
           context.existingReport?.status === 'finalized'

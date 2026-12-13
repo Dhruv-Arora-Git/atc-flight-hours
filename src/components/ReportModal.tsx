@@ -115,17 +115,15 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   );
 
   const miniTasksMs = useMemo(
-    () => (isSickDay ? 0 : computeMiniTasksDurationMs(miniTasks)),
-    [miniTasks, isSickDay]
+    () => computeMiniTasksDurationMs(miniTasks),
+    [miniTasks]
   );
 
   const totalMs = useMemo(
     () =>
-      isSickDay
-        ? 0
-        : entries.reduce((sum, e) => sum + Math.max(0, e.recordedMs), 0) +
-          miniTasksMs,
-    [entries, miniTasksMs, isSickDay]
+      entries.reduce((sum, e) => sum + Math.max(0, e.recordedMs), 0) +
+      miniTasksMs,
+    [entries, miniTasksMs]
   );
 
   if (!isOpen) return null;
@@ -420,22 +418,23 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             </button>
           </div>
 
-          {isSickDay ? (
+          {isSickDay && (
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-400">
-                Recovery / Sick Day Note (optional)
+              <label className="mb-1.5 block text-xs font-medium text-sky-300">
+                Recovery / Sick Day Note (optional — study time below is still recorded)
               </label>
               <input
                 type="text"
                 disabled={readOnly}
                 value={sickDayReason}
                 onChange={(e) => setSickDayReason(e.target.value)}
-                placeholder="e.g., Fever & rest — back tomorrow"
-                className="w-full rounded-xl border border-white/10 bg-[#07090d] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none disabled:opacity-60"
+                placeholder="e.g., Fever & rest — studied lightly"
+                className="w-full rounded-xl border border-sky-500/30 bg-[#07090d] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none disabled:opacity-60"
               />
             </div>
-          ) : (
-            <>
+          )}
+
+          <>
               <div className="overflow-hidden rounded-xl border border-white/[0.08]">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-white/[0.07] bg-white/[0.03] text-xs uppercase tracking-wider text-slate-400">
@@ -663,8 +662,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                   className="w-full rounded-xl border border-white/10 bg-[#07090d] px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none disabled:opacity-60"
                 />
               </div>
-            </>
-          )}
+          </>
 
           {existingReport && existingReport.editHistory.length > 0 && (
             <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
@@ -697,15 +695,19 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 Total Study Time
               </div>
               <div className="font-mono-timer text-xl font-semibold text-slate-100">
-                {isSickDay ? 'Exempt (Sick Day)' : formatDurationHM(totalMs)}
+                {formatDurationHM(totalMs)}
               </div>
-              {!isSickDay && miniTasksMs > 0 && (
+              {miniTasksMs > 0 && (
                 <div className="text-[11px] text-[var(--accent-text)]">
                   Includes +{Math.round(miniTasksMs / 60000)}m daily drills
                 </div>
               )}
             </div>
-            {!isSickDay && (
+            {isSickDay ? (
+              <div className="text-xs text-sky-300">
+                Sick Day (goal-exempt · time recorded)
+              </div>
+            ) : (
               <div className="text-xs text-slate-400">
                 {totalMs >= targetMs ? (
                   <span className="text-emerald-400">Target goal achieved</span>

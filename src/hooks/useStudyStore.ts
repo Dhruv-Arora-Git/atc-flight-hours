@@ -637,7 +637,7 @@ export function useStudyData() {
         sickDayReason: existing?.sickDayReason,
         entries,
         miniTasks,
-        totalRecordedMs: existing?.isSickDay ? 0 : entriesMs + miniTasksMs,
+        totalRecordedMs: entriesMs + miniTasksMs,
         submittedAt: existing?.submittedAt,
         finalizedAt: existing?.finalizedAt,
         editHistory: existing?.editHistory ?? [],

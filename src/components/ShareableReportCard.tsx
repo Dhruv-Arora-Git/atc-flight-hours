@@ -157,7 +157,7 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
       `Aurelia ATC — Daily Study Report`,
       `${formatStudyDateLong(report.studyDate)}`,
       report.isSickDay
-        ? `Status: Sick / Recovery Day${report.sickDayReason ? ` (${report.sickDayReason})` : ''}`
+        ? `Status: Sick / Recovery Day${report.sickDayReason ? ` (${report.sickDayReason})` : ''} · Studied: ${formatDurationHM(report.totalRecordedMs)}`
         : `Total: ${formatDurationHM(report.totalRecordedMs)} (${targetPct}% of ${settings.targetDailyHours}h target) · ${rating.label}${rating.bonusAwarded ? ' (+1 Drills Bonus ★)' : ''}`,
       '',
       ...sortedEntries.map((e) => {
@@ -248,17 +248,20 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
       </div>
 
       {/* Time Overview + Stacked Subject Bar Chart */}
-      {report.isSickDay ? (
-        <div className="my-5 rounded-xl border border-sky-500/25 bg-sky-500/10 p-4 text-sm text-sky-200">
-          <div className="font-medium">Rest &amp; Recovery Day Logged</div>
+      {report.isSickDay && (
+        <div className="mt-5 rounded-xl border border-sky-500/25 bg-sky-500/10 p-4 text-sm text-sky-200">
+          <div className="font-medium">
+            Sick / Recovery Day Logged (Goal-Exempt · Time Recorded)
+          </div>
           {report.sickDayReason && (
             <p className="mt-1 text-xs text-sky-300/80">
               {report.sickDayReason}
             </p>
           )}
         </div>
-      ) : (
-        <>
+      )}
+
+      <>
           <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
             <div>
               <div className="text-[11px] uppercase tracking-[0.14em] text-slate-400">
@@ -450,7 +453,6 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
             </div>
           )}
         </>
-      )}
 
       {/* Daily Reflection Note */}
       {report.dayNotes && (

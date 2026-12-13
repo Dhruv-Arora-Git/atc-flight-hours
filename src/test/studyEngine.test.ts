@@ -643,4 +643,57 @@ describe('Daily Mandatory Drills (+10m each & >6h Bonus Rating)', () => {
     expect(missingDrills.bonusAwarded).toBe(false);
     expect(missingDrills.stars).toBe(3);
   });
+
+  it('records actual study time on sick days while preserving streak exemption', async () => {
+    const data = await adapter.loadAll(USER_A);
+    const t0 = new Date(2026, 11, 12, 14, 0, 0).getTime();
+    const { activeTimer } = await startSubjectTimer(
+      adapter,
+      USER_A,
+      'sub-physics',
+      undefined,
+      data.settings,
+      t0,
+      'Light revision while unwell'
+    );
+    await stopAndPersistActiveTimer(
+      adapter,
+      USER_A,
+      activeTimer,
+      data.settings,
+      t0 + 2.5 * 3600000
+    );
+
+    const updated = await adapter.loadAll(USER_A);
+    const sickRes = await toggleSickDayInCloud(
+      adapter,
+      USER_A,
+      '2026-12-12',
+      true,
+      'Mild fever, low performance',
+      {
+        allReports: updated.dailyReports,
+        sessions: updated.sessions,
+        subjects: updated.subjects,
+        settings: updated.settings,
+        currentUnlocks: updated.achievements,
+      }
+    );
+
+    expect(sickRes.report.isSickDay).toBe(true);
+    expect(sickRes.report.totalRecordedMs).toBe(2.5 * 3600000);
+
+    const after = await adapter.loadAll(USER_A);
+    const overall = computeOverallAnalytics(
+      after.dailyReports,
+      after.subjects,
+      after.settings,
+      '2026-12-12',
+      '2026-12-12',
+      '2026-12-12'
+    );
+    expect(overall.totalMs).toBe(2.5 * 3600000);
+    expect(overall.sickDaysCount).toBe(1);
+    expect(overall.goalAchievedDays).toBe(0);
+  });
 });
