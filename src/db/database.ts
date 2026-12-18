@@ -789,7 +789,7 @@ export async function stopAndPersistActiveTimer(
     if (settings.resetMode === 'manual') {
       savedSessions = [
         {
-          id: makeId('sess'),
+          id: `sess-${active.subjectId}-${active.sessionStartTimestamp}-0`,
           subjectId: active.subjectId,
           studyDate: active.studyDate,
           startedAt: active.sessionStartTimestamp,
@@ -808,8 +808,8 @@ export async function stopAndPersistActiveTimer(
         totalElapsedMs,
         settings.dayBoundaryHour
       );
-      savedSessions = segments.map((seg) => ({
-        id: makeId('sess'),
+      savedSessions = segments.map((seg, idx) => ({
+        id: `sess-${active.subjectId}-${active.sessionStartTimestamp}-${idx}`,
         subjectId: active.subjectId,
         studyDate: seg.studyDate,
         startedAt: seg.startedAt,

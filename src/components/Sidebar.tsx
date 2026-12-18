@@ -27,6 +27,7 @@ interface SidebarProps {
   onSelectTab: (tab: NavTab) => void;
   activeTimer?: ActiveTimerState;
   activeTimerElapsedMs: number;
+  timerBusy: boolean;
   activeSubject?: Subject;
   pendingPastCount: number;
   backupDue: boolean;
@@ -59,6 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectTab,
   activeTimer,
   activeTimerElapsedMs,
+  timerBusy,
   activeSubject,
   pendingPastCount,
   backupDue,
@@ -228,8 +230,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <div className="mt-3 flex items-center gap-2">
               <button
+                disabled={timerBusy}
                 onClick={onTogglePauseResume}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/[0.07] py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/[0.12] active:scale-[0.98]"
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/[0.07] py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/[0.12] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {activeTimer.status === 'running' ? (
                   <>
@@ -242,11 +245,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
               </button>
               <button
+                disabled={timerBusy}
                 onClick={onStopTimer}
-                className="flex items-center justify-center rounded-lg border border-red-500/25 bg-red-500/10 p-1.5 text-red-300 transition hover:bg-red-500/20"
-                title="Stop & Log Session"
+                className="flex items-center justify-center rounded-lg border border-red-500/25 bg-red-500/10 p-1.5 text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                title={timerBusy ? 'Saving to Cloud...' : 'Stop & Log Session'}
               >
-                <Square className="h-3.5 w-3.5" />
+                {timerBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Square className="h-3.5 w-3.5" />
+                )}
               </button>
               <button
                 onClick={onEnterFullFocus}

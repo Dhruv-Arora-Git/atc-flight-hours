@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Minimize2, Pause, Play, Square } from 'lucide-react';
+import { Loader2, Minimize2, Pause, Play, Square } from 'lucide-react';
 import { ActiveTimerState, Subject } from '../types/models';
 import { formatDurationHMS } from '../utils/dateBoundary';
 
@@ -7,10 +7,11 @@ interface FocusModeOverlayProps {
   isOpen: boolean;
   activeTimer?: ActiveTimerState;
   activeTimerElapsedMs: number;
+  timerBusy?: boolean;
   subject?: Subject;
-  onPause: () => void;
-  onResume: () => void;
-  onStop: () => void;
+  onPause: () => Promise<unknown> | void;
+  onResume: () => Promise<unknown> | void;
+  onStop: () => Promise<unknown> | void;
   onUpdateNotes: (notes: string) => void;
   onClose: () => void;
 }
@@ -19,6 +20,7 @@ export const FocusModeOverlay: React.FC<FocusModeOverlayProps> = ({
   isOpen,
   activeTimer,
   activeTimerElapsedMs,
+  timerBusy = false,
   subject,
   onPause,
   onResume,
@@ -114,16 +116,18 @@ export const FocusModeOverlay: React.FC<FocusModeOverlayProps> = ({
           <div className="flex items-center gap-4">
             {activeTimer.status === 'running' ? (
               <button
+                disabled={timerBusy}
                 onClick={onPause}
-                className="inline-flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/[0.07] px-7 py-3.5 text-sm font-semibold text-zinc-100 transition hover:bg-white/[0.12]"
+                className="inline-flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/[0.07] px-7 py-3.5 text-sm font-semibold text-zinc-100 transition hover:bg-white/[0.12] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Pause className="h-4 w-4" />
                 Pause
               </button>
             ) : (
               <button
+                disabled={timerBusy}
                 onClick={onResume}
-                className="inline-flex items-center gap-2.5 rounded-2xl bg-[var(--accent)] px-7 py-3.5 text-sm font-semibold text-zinc-950 transition hover:bg-[var(--accent-hover)]"
+                className="inline-flex items-center gap-2.5 rounded-2xl bg-[var(--accent)] px-7 py-3.5 text-sm font-semibold text-zinc-950 transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Play className="h-4 w-4" />
                 Resume
@@ -131,14 +135,23 @@ export const FocusModeOverlay: React.FC<FocusModeOverlayProps> = ({
             )}
 
             <button
-              onClick={() => {
-                onStop();
-                onClose();
+              disabled={timerBusy}
+              onClick={async () => {
+                try {
+                  await onStop();
+                  onClose();
+                } catch {
+                  // Error displayed by top cloud banner; stay open rather than discarding
+                }
               }}
-              className="inline-flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-red-500/10 px-7 py-3.5 text-sm font-semibold text-red-300 transition hover:bg-red-500/20"
+              className="inline-flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-red-500/10 px-7 py-3.5 text-sm font-semibold text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Square className="h-4 w-4" />
-              Stop & Save
+              {timerBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Square className="h-4 w-4" />
+              )}
+              {timerBusy ? 'Saving...' : 'Stop & Save'}
             </button>
           </div>
         )}

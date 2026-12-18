@@ -7,6 +7,7 @@ import {
   FileCheck2,
   Flame,
   HeartPulse,
+  Loader2,
   Maximize2,
   Pause,
   Play,
@@ -40,6 +41,7 @@ interface OverviewViewProps {
   todayTotalMs: number;
   activeTimer?: ActiveTimerState;
   activeTimerElapsedMs: number;
+  timerBusy: boolean;
   dailyReports: DailyReport[];
   settings: AppSettings;
   streaks: StreakStats;
@@ -65,6 +67,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   todayTotalMs,
   activeTimer,
   activeTimerElapsedMs,
+  timerBusy,
   dailyReports,
   settings,
   streaks,
@@ -248,7 +251,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           {backupDue && (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-slate-300">
-              <span>Local IndexedDB backup recommended.</span>
+              <span>Cloud JSON backup export recommended.</span>
               <button
                 onClick={() => onNavigate('settings')}
                 className="font-semibold text-[var(--accent)] hover:underline"
@@ -399,8 +402,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {activeTimer ? (
               <>
                 <button
+                  disabled={timerBusy}
                   onClick={isRunning ? onPauseTimer : onResumeTimer}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-slate-100 transition hover:bg-white/[0.12] active:scale-[0.98]"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-slate-100 transition hover:bg-white/[0.12] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isRunning ? (
                     <>
@@ -415,11 +419,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   )}
                 </button>
                 <button
+                  disabled={timerBusy}
                   onClick={onStopTimer}
-                  className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/15 px-4 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-500/25 active:scale-[0.98]"
+                  className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/15 px-4 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-500/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <Square className="h-3.5 w-3.5" />
-                  Stop &amp; Log Session
+                  {timerBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Square className="h-3.5 w-3.5" />
+                  )}
+                  {timerBusy ? 'Saving to Cloud...' : 'Stop & Log Session'}
                 </button>
                 <button
                   onClick={onEnterFullFocus}
@@ -530,12 +539,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   </div>
 
                   <button
+                    disabled={timerBusy}
                     onClick={() => {
                       if (isThisRunning) onPauseTimer();
                       else if (isThisActive) onResumeTimer();
                       else onStartTimer(sub.id);
                     }}
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition active:scale-[0.95] ${
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-50 ${
                       isThisRunning
                         ? 'border-[var(--accent)] bg-[var(--accent)] text-slate-950'
                         : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.1] hover:text-white'

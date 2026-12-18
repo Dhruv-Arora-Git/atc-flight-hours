@@ -321,6 +321,33 @@ describe('Cloud Timer Recovery, Retries & Confirmation Guarantees', () => {
       withRetry(() => adapter.deleteActiveTimer(USER_A), 3, 10)
     ).resolves.toBeUndefined();
   });
+
+  it('produces idempotent session IDs so duplicate stop calls never duplicate study hours', async () => {
+    const data = await adapter.loadAll(USER_A);
+    const t0 = new Date(2026, 11, 18, 10, 0, 0).getTime();
+    const { activeTimer } = await startSubjectTimer(
+      adapter,
+      USER_A,
+      'sub-physics',
+      undefined,
+      data.settings,
+      t0,
+      'Double-click stress test'
+    );
+
+    const tStop = t0 + 3600000; // 1 hour
+    // Simulate 3 rapid concurrent/duplicate stop calls using the same activeTimer snapshot
+    await Promise.all([
+      stopAndPersistActiveTimer(adapter, USER_A, activeTimer, data.settings, tStop),
+      stopAndPersistActiveTimer(adapter, USER_A, activeTimer, data.settings, tStop + 100),
+      stopAndPersistActiveTimer(adapter, USER_A, activeTimer, data.settings, tStop + 200),
+    ]);
+
+    const after = await adapter.loadAll(USER_A);
+    expect(after.sessions.length).toBe(1);
+    expect(after.sessions[0].durationMs).toBeGreaterThanOrEqual(3600000);
+    expect(after.sessions[0].durationMs).toBeLessThan(3601000);
+  });
 });
 
 describe('Reports, Controlled Edits, Sick Days & ATC Milestones in Cloud', () => {

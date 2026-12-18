@@ -58,7 +58,7 @@ export function useNowTicker(isRunning: boolean): number {
     if (!isRunning) return;
     const id = window.setInterval(() => {
       setNow(Date.now());
-    }, 250);
+    }, 1000);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -389,73 +389,117 @@ export function useStudyData() {
     dailyReports.length,
   ]);
 
-  // Debounced active timer notes sync
+  // Debounced active timer notes sync & single-flight timer lock
   const notesDebounceRef = useRef<number | null>(null);
+  const timerInFlightRef = useRef(false);
+  const [timerBusy, setTimerBusy] = useState(false);
+
+  const runTimerLocked = useCallback(
+    async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+      if (timerInFlightRef.current) {
+        // Ignore rapid duplicate clicks while an active timer DB operation is in flight
+        return undefined;
+      }
+      timerInFlightRef.current = true;
+      setTimerBusy(true);
+      if (notesDebounceRef.current) {
+        window.clearTimeout(notesDebounceRef.current);
+        notesDebounceRef.current = null;
+      }
+      try {
+        return await fn();
+      } finally {
+        timerInFlightRef.current = false;
+        setTimerBusy(false);
+      }
+    },
+    []
+  );
 
   // ---------- Cloud-Verified Actions ----------
 
   const startTimer = useCallback(
     async (subjectId: string, notes = '') => {
-      const snap = stateRef.current;
-      const res = await runCloudMutation('Start timer', (adapter, uid) =>
-        startSubjectTimer(
-          adapter,
-          uid,
-          subjectId,
-          snap.activeTimer,
-          snap.settings,
-          Date.now(),
-          notes
-        )
-      );
-      if (res.savedSessions.length > 0) {
-        setSessions((prev) => [...prev, ...res.savedSessions]);
-      }
-      setActiveTimer(res.activeTimer);
-      return res.activeTimer;
+      return runTimerLocked(async () => {
+        const snap = stateRef.current;
+        const res = await runCloudMutation('Start timer', (adapter, uid) =>
+          startSubjectTimer(
+            adapter,
+            uid,
+            subjectId,
+            snap.activeTimer,
+            snap.settings,
+            Date.now(),
+            notes
+          )
+        );
+        if (res.savedSessions.length > 0) {
+          setSessions((prev) => {
+            const map = new Map(prev.map((s) => [s.id, s]));
+            for (const s of res.savedSessions) map.set(s.id, s);
+            return Array.from(map.values());
+          });
+        }
+        setActiveTimer(res.activeTimer);
+        return res.activeTimer;
+      });
     },
-    [runCloudMutation]
+    [runCloudMutation, runTimerLocked]
   );
 
   const pauseTimer = useCallback(async () => {
-    const snap = stateRef.current;
-    const updated = await runCloudMutation('Pause timer', (adapter, uid) =>
-      pauseActiveTimer(adapter, uid, snap.activeTimer, Date.now())
-    );
-    if (updated) setActiveTimer(updated);
-    return updated;
-  }, [runCloudMutation]);
+    return runTimerLocked(async () => {
+      const snap = stateRef.current;
+      const updated = await runCloudMutation('Pause timer', (adapter, uid) =>
+        pauseActiveTimer(adapter, uid, snap.activeTimer, Date.now())
+      );
+      if (updated) setActiveTimer(updated);
+      return updated;
+    });
+  }, [runCloudMutation, runTimerLocked]);
 
   const resumeTimer = useCallback(async () => {
-    const snap = stateRef.current;
-    const updated = await runCloudMutation('Resume timer', (adapter, uid) =>
-      resumeActiveTimer(adapter, uid, snap.activeTimer, Date.now())
-    );
-    setActiveTimer(updated);
-    return updated;
-  }, [runCloudMutation]);
+    return runTimerLocked(async () => {
+      const snap = stateRef.current;
+      const updated = await runCloudMutation('Resume timer', (adapter, uid) =>
+        resumeActiveTimer(adapter, uid, snap.activeTimer, Date.now())
+      );
+      setActiveTimer(updated);
+      return updated;
+    });
+  }, [runCloudMutation, runTimerLocked]);
 
   const stopTimer = useCallback(
-    async (overrideNotes?: string) => {
-      const snap = stateRef.current;
-      const saved = await runCloudMutation('Save study session', (adapter, uid) =>
-        stopAndPersistActiveTimer(
-          adapter,
-          uid,
-          snap.activeTimer,
-          snap.settings,
-          Date.now(),
-          overrideNotes
-        )
-      );
-      // Only update UI state AFTER PostgreSQL confirms both insert + activeTimer clear
-      if (saved.length > 0) {
-        setSessions((prev) => [...prev, ...saved]);
-      }
-      setActiveTimer(undefined);
-      return saved;
+    async (overrideNotes?: string): Promise<StudySession[]> => {
+      const result = await runTimerLocked(async () => {
+        const snap = stateRef.current;
+        if (!snap.activeTimer) return [];
+        const saved = await runCloudMutation(
+          'Save study session',
+          (adapter, uid) =>
+            stopAndPersistActiveTimer(
+              adapter,
+              uid,
+              snap.activeTimer,
+              snap.settings,
+              Date.now(),
+              overrideNotes
+            )
+        );
+        // Only update UI state AFTER PostgreSQL confirms both insert + activeTimer clear
+        if (saved.length > 0) {
+          setSessions((prev) => {
+            const map = new Map(prev.map((s) => [s.id, s]));
+            for (const s of saved) map.set(s.id, s);
+            return Array.from(map.values());
+          });
+        }
+        setActiveTimer(undefined);
+        return saved;
+      });
+      return result ?? [];
     },
-    [runCloudMutation]
+    [runCloudMutation, runTimerLocked]
   );
 
   const updateNotes = useCallback(
@@ -467,7 +511,7 @@ export function useStudyData() {
       }
       notesDebounceRef.current = window.setTimeout(() => {
         const snap = stateRef.current;
-        if (!snap.activeTimer) return;
+        if (!snap.activeTimer || timerInFlightRef.current) return;
         runCloudMutation('Save timer notes', (adapter, uid) =>
           updateActiveTimerNotes(adapter, uid, snap.activeTimer, notes)
         ).catch(() => {
@@ -692,6 +736,7 @@ export function useStudyData() {
     lastSavedAt,
     pendingRetryCount: failedOps.length,
     retryFailedSaves,
+    timerBusy,
     subjects,
     sessions,
     activeTimer,

@@ -36,6 +36,7 @@ export function App() {
     lastSavedAt,
     pendingRetryCount,
     retryFailedSaves,
+    timerBusy,
     subjects,
     sessions,
     activeTimer,
@@ -156,6 +157,7 @@ export function App() {
         onSelectTab={setActiveTab}
         activeTimer={activeTimer}
         activeTimerElapsedMs={activeTimerElapsedMs}
+        timerBusy={timerBusy}
         activeSubject={activeSubject}
         pendingPastCount={pendingPastDates.length}
         backupDue={backupDue}
@@ -167,10 +169,15 @@ export function App() {
         onSignOut={actions.signOut}
         onTogglePauseResume={() => {
           if (!activeTimer) return;
-          if (activeTimer.status === 'running') actions.pauseTimer();
-          else actions.resumeTimer();
+          if (activeTimer.status === 'running') {
+            actions.pauseTimer().catch(() => {});
+          } else {
+            actions.resumeTimer().catch(() => {});
+          }
         }}
-        onStopTimer={() => actions.stopTimer()}
+        onStopTimer={() => {
+          actions.stopTimer().catch(() => {});
+        }}
         onEnterFullFocus={() => setFullFocusOpen(true)}
       />
 
@@ -251,15 +258,24 @@ export function App() {
               todayTotalMs={todayTotalMs}
               activeTimer={activeTimer}
               activeTimerElapsedMs={activeTimerElapsedMs}
+              timerBusy={timerBusy}
               dailyReports={dailyReports}
               settings={settings}
               streaks={streaks}
               pendingPastDates={pendingPastDates}
               backupDue={backupDue}
-              onStartTimer={(id) => actions.startTimer(id)}
-              onPauseTimer={() => actions.pauseTimer()}
-              onResumeTimer={() => actions.resumeTimer()}
-              onStopTimer={() => actions.stopTimer()}
+              onStartTimer={(id) => {
+                actions.startTimer(id).catch(() => {});
+              }}
+              onPauseTimer={() => {
+                actions.pauseTimer().catch(() => {});
+              }}
+              onResumeTimer={() => {
+                actions.resumeTimer().catch(() => {});
+              }}
+              onStopTimer={() => {
+                actions.stopTimer().catch(() => {});
+              }}
               onEnterFullFocus={() => setFullFocusOpen(true)}
               onOpenReportModal={(dateStr) => setReportModalDate(dateStr)}
               onOpenShareCard={(rep) => setShareCardReport(rep)}
@@ -277,6 +293,7 @@ export function App() {
               sessions={sessions}
               activeTimer={activeTimer}
               activeTimerElapsedMs={activeTimerElapsedMs}
+              timerBusy={timerBusy}
               todaySubjectTotals={todaySubjectTotals}
               onStartTimer={(id, notes) => actions.startTimer(id, notes)}
               onPauseTimer={() => actions.pauseTimer()}
@@ -421,9 +438,10 @@ export function App() {
         isOpen={fullFocusOpen}
         activeTimer={activeTimer}
         activeTimerElapsedMs={activeTimerElapsedMs}
+        timerBusy={timerBusy}
         subject={activeSubject}
-        onPause={() => actions.pauseTimer()}
-        onResume={() => actions.resumeTimer()}
+        onPause={() => actions.pauseTimer().catch(() => {})}
+        onResume={() => actions.resumeTimer().catch(() => {})}
         onStop={() => actions.stopTimer()}
         onUpdateNotes={(notes) => actions.updateNotes(notes)}
         onClose={() => setFullFocusOpen(false)}

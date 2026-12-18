@@ -23,6 +23,7 @@ interface FocusTimerViewProps {
   sessions: StudySession[];
   activeTimer?: ActiveTimerState;
   activeTimerElapsedMs: number;
+  timerBusy?: boolean;
   todaySubjectTotals: Map<string, number>;
   onStartTimer: (subjectId: string, notes?: string) => Promise<unknown>;
   onPauseTimer: () => Promise<unknown>;
@@ -40,6 +41,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   sessions,
   activeTimer,
   activeTimerElapsedMs,
+  timerBusy = false,
   todaySubjectTotals,
   onStartTimer,
   onPauseTimer,
@@ -97,7 +99,10 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     Boolean(activeTimer) && activeTimer?.subjectId === currentSubject?.id;
   const isRunning = isCurrentSubjectActive && activeTimer?.status === 'running';
 
+  const isBusy = actionBusy || timerBusy;
+
   const runAction = async (fn: () => Promise<unknown>) => {
+    if (isBusy) return;
     setActionBusy(true);
     setActionError(null);
     try {
@@ -192,7 +197,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
             return (
               <button
                 key={sub.id}
-                disabled={actionBusy}
+                disabled={isBusy}
                 onClick={() => {
                   setSelectedSubjectId(sub.id);
                   if (activeTimer && activeTimer.subjectId !== sub.id) {
@@ -240,7 +245,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-3">
             {!isCurrentSubjectActive ? (
               <button
-                disabled={!currentSubject || actionBusy}
+                disabled={!currentSubject || isBusy}
                 onClick={() =>
                   currentSubject &&
                   runAction(() => onStartTimer(currentSubject.id, notesInput))
@@ -248,13 +253,13 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 className="inline-flex items-center gap-2 rounded-2xl bg-[var(--accent)] px-7 py-3.5 text-sm font-semibold text-slate-950 transition hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-40"
               >
                 <Play className="h-4 w-4" />
-                Start {currentSubject?.name ?? 'Timer'}
+                {isBusy ? 'Starting...' : `Start ${currentSubject?.name ?? 'Timer'}`}
               </button>
             ) : (
               <>
                 {activeTimer?.status === 'running' ? (
                   <button
-                    disabled={actionBusy}
+                    disabled={isBusy}
                     onClick={() => runAction(() => onPauseTimer())}
                     className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-6 py-3.5 text-sm font-semibold text-slate-100 transition hover:bg-white/[0.14] active:scale-[0.98] disabled:opacity-50"
                   >
@@ -263,7 +268,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                   </button>
                 ) : (
                   <button
-                    disabled={actionBusy}
+                    disabled={isBusy}
                     onClick={() => runAction(() => onResumeTimer())}
                     className="inline-flex items-center gap-2 rounded-2xl bg-[var(--accent)] px-6 py-3.5 text-sm font-semibold text-slate-950 transition hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-50"
                   >
@@ -273,7 +278,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 )}
 
                 <button
-                  disabled={actionBusy}
+                  disabled={isBusy}
                   onClick={() =>
                     runAction(async () => {
                       await onStopTimer(notesInput);
@@ -283,7 +288,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                   className="inline-flex items-center gap-2 rounded-2xl border border-red-500/25 bg-red-500/10 px-6 py-3.5 text-sm font-semibold text-red-300 transition hover:bg-red-500/20 active:scale-[0.98] disabled:opacity-50"
                 >
                   <Square className="h-4 w-4" />
-                  {actionBusy ? 'Saving to Cloud...' : 'Stop & Save Session'}
+                  {isBusy ? 'Saving to Cloud...' : 'Stop & Save Session'}
                 </button>
               </>
             )}
