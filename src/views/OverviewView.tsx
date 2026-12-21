@@ -270,9 +270,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       )}
 
-      {/* Row 1: Hero Timer (3/4 width) + Daily Inspiration (1/4 width) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
-        <div className="surface-card atc-radar-grid relative flex min-w-0 flex-col justify-between gap-5 overflow-hidden p-6 sm:flex-row sm:items-center lg:col-span-3">
+      {/* Row 1: Hero Timer (~65%) + Daily Inspiration (~35%) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
+        <div className="surface-card atc-radar-grid relative flex min-w-0 flex-col justify-between gap-5 overflow-hidden p-6 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-wrap items-center gap-5 sm:flex-nowrap">
             {/* Compact Radar Instrument Ring */}
             <div className="relative flex h-[132px] w-[132px] shrink-0 items-center justify-center">
@@ -449,14 +449,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        {/* Top-Right: Motivational Quote (1/4 width) */}
-        <div className="surface-card flex min-w-0 flex-col justify-between p-5 lg:col-span-1">
+        {/* Top-Right: Motivational Quote (~35% width) */}
+        <div className="surface-card flex min-w-0 flex-col justify-between p-6">
           <div>
             <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">
               <Quote className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span>Daily Inspiration</span>
             </div>
-            <blockquote className="font-display mt-3 text-sm font-medium leading-relaxed text-slate-100 xl:text-[15px]">
+            <blockquote className="font-display mt-3 text-[15px] font-medium leading-relaxed text-slate-100 xl:text-base">
               “{quote.text}”
             </blockquote>
           </div>
