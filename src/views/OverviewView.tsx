@@ -270,177 +270,199 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       )}
 
-      {/* Hero Progress Instrument Card */}
-      <div className="surface-card atc-radar-grid relative flex flex-col justify-between gap-6 overflow-hidden p-6 sm:flex-row sm:items-center sm:px-7 sm:py-6">
-        <div className="flex min-w-0 flex-wrap items-center gap-6 sm:flex-nowrap">
-          {/* Compact Radar Instrument Ring */}
-          <div className="relative flex h-[132px] w-[132px] shrink-0 items-center justify-center">
-            {isRunning && (
-              <div
-                className="animate-radar-sweep pointer-events-none absolute inset-2.5 rounded-full opacity-30"
-                style={{
-                  background:
-                    'conic-gradient(from 0deg, transparent 0deg, var(--accent) 42deg, transparent 60deg)',
-                }}
-              />
-            )}
-            <svg className="h-[132px] w-[132px]" viewBox="0 0 132 132">
-              <circle
-                cx="66"
-                cy="66"
-                r="40"
-                fill="none"
-                stroke="rgba(148,163,184,0.1)"
-                strokeWidth="1"
-                strokeDasharray="3 4"
-              />
-              <circle
-                cx="66"
-                cy="66"
-                r={ringRadius}
-                fill="none"
-                stroke="rgba(148,163,184,0.14)"
-                strokeWidth="6.5"
-              />
-              <circle
-                cx="66"
-                cy="66"
-                r={ringRadius}
-                fill="none"
-                stroke={
-                  todayTotalMs >= targetMs ? '#34d399' : 'var(--accent)'
-                }
-                strokeWidth="6.5"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-                transform="rotate(-90 66 66)"
-                style={{
-                  transition:
-                    'stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-              />
-              <circle cx={minTickX} cy={minTickY} r="3.2" fill="#e5a93c" />
-            </svg>
+      {/* Row 1: Hero Timer (3/4 width) + Daily Inspiration (1/4 width) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
+        <div className="surface-card atc-radar-grid relative flex min-w-0 flex-col justify-between gap-5 overflow-hidden p-6 sm:flex-row sm:items-center lg:col-span-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-5 sm:flex-nowrap">
+            {/* Compact Radar Instrument Ring */}
+            <div className="relative flex h-[132px] w-[132px] shrink-0 items-center justify-center">
+              {isRunning && (
+                <div
+                  className="animate-radar-sweep pointer-events-none absolute inset-2.5 rounded-full opacity-30"
+                  style={{
+                    background:
+                      'conic-gradient(from 0deg, transparent 0deg, var(--accent) 42deg, transparent 60deg)',
+                  }}
+                />
+              )}
+              <svg className="h-[132px] w-[132px]" viewBox="0 0 132 132">
+                <circle
+                  cx="66"
+                  cy="66"
+                  r="40"
+                  fill="none"
+                  stroke="rgba(148,163,184,0.1)"
+                  strokeWidth="1"
+                  strokeDasharray="3 4"
+                />
+                <circle
+                  cx="66"
+                  cy="66"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="rgba(148,163,184,0.14)"
+                  strokeWidth="6.5"
+                />
+                <circle
+                  cx="66"
+                  cy="66"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={
+                    todayTotalMs >= targetMs ? '#34d399' : 'var(--accent)'
+                  }
+                  strokeWidth="6.5"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 66 66)"
+                  style={{
+                    transition:
+                      'stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                />
+                <circle cx={minTickX} cy={minTickY} r="3.2" fill="#e5a93c" />
+              </svg>
 
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="font-mono-timer text-xl font-semibold text-slate-50">
-                {progressPct}%
-              </span>
-              <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400">
-                of {settings.targetDailyHours}h Goal
-              </span>
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="font-mono-timer text-xl font-semibold text-slate-50">
+                  {progressPct}%
+                </span>
+                <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400">
+                  of {settings.targetDailyHours}h Goal
+                </span>
+              </div>
+            </div>
+
+            {/* Digital Flight Clock & Clearances */}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">
+                <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
+                <span>Study Today</span>
+                {activeTimer && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full bg-[var(--accent)] ${
+                        isRunning ? 'animate-live-dot' : ''
+                      }`}
+                    />
+                    {activeSubject?.name} ·{' '}
+                    <span className="font-mono-timer">
+                      {formatDurationHMS(activeTimerElapsedMs)}
+                    </span>{' '}
+                    · {isRunning ? 'Live' : 'Paused'}
+                  </span>
+                )}
+              </div>
+
+              <div className="font-mono-timer mt-1.5 text-4xl font-semibold tracking-tight text-slate-50 xl:text-5xl">
+                {formatDurationHMS(todayTotalMs)}
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#e5a93c]" />
+                  Min{' '}
+                  <strong className="text-slate-200">
+                    {settings.minDailyHours}h
+                  </strong>{' '}
+                  {todayTotalMs >= minMs ? (
+                    <span className="font-medium text-emerald-400">
+                      Cleared
+                    </span>
+                  ) : (
+                    <span>({formatDurationHM(remainingToMinMs)} left)</span>
+                  )}
+                </span>
+                <span>
+                  Target{' '}
+                  <strong className="text-slate-200">
+                    {settings.targetDailyHours}h
+                  </strong>{' '}
+                  {todayTotalMs >= targetMs ? (
+                    <span className="font-medium text-emerald-400">
+                      Complete
+                    </span>
+                  ) : (
+                    <span>({formatDurationHM(remainingToTargetMs)} left)</span>
+                  )}
+                </span>
+                {todayMiniTasksMs > 0 && (
+                  <span className="text-[var(--accent-text)]">
+                    +{formatDurationHM(todayMiniTasksMs)} drills
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Digital Flight Clock & Clearances */}
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">
-              <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>Study Today</span>
-              {activeTimer && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full bg-[var(--accent)] ${
-                      isRunning ? 'animate-live-dot' : ''
-                    }`}
-                  />
-                  {activeSubject?.name} ·{' '}
-                  <span className="font-mono-timer">
-                    {formatDurationHMS(activeTimerElapsedMs)}
-                  </span>{' '}
-                  · {isRunning ? 'Live' : 'Paused'}
-                </span>
-              )}
-            </div>
-
-            <div className="font-mono-timer mt-1.5 text-4xl font-semibold tracking-tight text-slate-50 sm:text-5xl">
-              {formatDurationHMS(todayTotalMs)}
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#e5a93c]" />
-                Min{' '}
-                <strong className="text-slate-200">
-                  {settings.minDailyHours}h
-                </strong>{' '}
-                {todayTotalMs >= minMs ? (
-                  <span className="font-medium text-emerald-400">Cleared</span>
-                ) : (
-                  <span>({formatDurationHM(remainingToMinMs)} left)</span>
-                )}
-              </span>
-              <span>
-                Target{' '}
-                <strong className="text-slate-200">
-                  {settings.targetDailyHours}h
-                </strong>{' '}
-                {todayTotalMs >= targetMs ? (
-                  <span className="font-medium text-emerald-400">Complete</span>
-                ) : (
-                  <span>({formatDurationHM(remainingToTargetMs)} left)</span>
-                )}
-              </span>
-              {todayMiniTasksMs > 0 && (
-                <span className="text-[var(--accent-text)]">
-                  +{formatDurationHM(todayMiniTasksMs)} drills
-                </span>
-              )}
-            </div>
+          {/* Right: Larger Active Controls */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:min-w-[156px] sm:flex-col sm:items-stretch">
+            {activeTimer ? (
+              <>
+                <button
+                  disabled={timerBusy}
+                  onClick={isRunning ? onPauseTimer : onResumeTimer}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.08] px-5 py-2.5 text-sm font-semibold text-slate-100 transition hover:bg-white/[0.14] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isRunning ? (
+                    <>
+                      <Pause className="h-4 w-4" />
+                      Pause
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-4 w-4" />
+                      Resume
+                    </>
+                  )}
+                </button>
+                <button
+                  disabled={timerBusy}
+                  onClick={onStopTimer}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/35 bg-red-500/15 px-5 py-2.5 text-sm font-semibold text-red-200 transition hover:bg-red-500/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {timerBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Square className="h-4 w-4" />
+                  )}
+                  {timerBusy ? 'Saving...' : 'Stop & Log'}
+                </button>
+                <button
+                  onClick={onEnterFullFocus}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-5 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08]"
+                >
+                  <Maximize2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  Focus Mode
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => onNavigate('focus')}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-6 py-3 text-sm font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent)]/20 active:scale-[0.98]"
+              >
+                <Play className="h-4 w-4" />
+                Open Focus Timer
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Right: Clean Active Controls */}
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-stretch">
-          {activeTimer ? (
-            <>
-              <button
-                disabled={timerBusy}
-                onClick={isRunning ? onPauseTimer : onResumeTimer}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/[0.12] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isRunning ? (
-                  <>
-                    <Pause className="h-3.5 w-3.5" />
-                    Pause
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-3.5 w-3.5" />
-                    Resume
-                  </>
-                )}
-              </button>
-              <button
-                disabled={timerBusy}
-                onClick={onStopTimer}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/15 px-4 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-500/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {timerBusy ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Square className="h-3.5 w-3.5" />
-                )}
-                {timerBusy ? 'Saving...' : 'Stop & Log'}
-              </button>
-              <button
-                onClick={onEnterFullFocus}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08]"
-              >
-                <Maximize2 className="h-3 w-3 text-[var(--accent)]" />
-                Focus Mode
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={() => onNavigate('focus')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-5 py-2.5 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent)]/20 active:scale-[0.98]"
-            >
-              <Play className="h-3.5 w-3.5" />
-              Open Focus Timer
-            </button>
-          )}
+        {/* Top-Right: Motivational Quote (1/4 width) */}
+        <div className="surface-card flex min-w-0 flex-col justify-between p-5 lg:col-span-1">
+          <div>
+            <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">
+              <Quote className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>Daily Inspiration</span>
+            </div>
+            <blockquote className="font-display mt-3 text-sm font-medium leading-relaxed text-slate-100 xl:text-[15px]">
+              “{quote.text}”
+            </blockquote>
+          </div>
+          <div className="mt-4 border-t border-white/[0.06] pt-2.5 text-xs font-medium text-slate-400">
+            — {quote.author}
+          </div>
         </div>
       </div>
 
@@ -637,18 +659,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* Slim Daily Inspiration Strip (Zero awkward empty height) */}
-      <div className="surface-card flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
-        <div className="flex items-start gap-3 sm:items-center">
-          <Quote className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)] sm:mt-0" />
-          <blockquote className="font-display text-sm font-medium leading-relaxed text-slate-200 sm:text-[15px]">
-            “{quote.text}”
-          </blockquote>
-        </div>
-        <span className="shrink-0 text-xs font-medium text-slate-400">
-          — {quote.author}
-        </span>
-      </div>
 
       {/* Whole-Day Finalized Summary Card (Screenshot-Ready) */}
       {todayReport?.status === 'finalized' && (
