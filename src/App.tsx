@@ -181,11 +181,11 @@ export function App() {
         onEnterFullFocus={() => setFullFocusOpen(true)}
       />
 
-      <main className="min-w-0 flex-1 overflow-y-auto px-4 py-6 pb-24 sm:px-8 lg:px-10 lg:py-8 lg:pb-10">
+      <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:px-7 lg:py-7 lg:pb-8">
         {/* Mobile & Failed-Save Cloud Status Banner */}
         {(syncStatus === 'failed' || syncStatus === 'offline') && (
           <div
-            className={`mx-auto mb-4 flex max-w-6xl flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
+            className={`mx-auto mb-4 flex max-w-[1440px] flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
               syncStatus === 'failed'
                 ? 'border-red-500/35 bg-red-500/15 text-red-200'
                 : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
@@ -216,7 +216,7 @@ export function App() {
         )}
 
         {/* Mobile Compact Online / Saving Bar */}
-        <div className="mx-auto mb-4 flex max-w-6xl items-center justify-between rounded-xl border border-white/[0.06] bg-[#0a0d12] px-3 py-2 text-[11px] lg:hidden">
+        <div className="mx-auto mb-4 flex max-w-[1440px] items-center justify-between rounded-xl border border-white/[0.06] bg-[#0a0d12] px-3 py-2 text-[11px] lg:hidden">
           <span className="font-display font-semibold text-slate-200">
             Aurelia ATC
           </span>
@@ -247,7 +247,7 @@ export function App() {
           </span>
         </div>
 
-        <div key={activeTab} className="animate-page-enter mx-auto max-w-6xl">
+        <div key={activeTab} className="animate-page-enter mx-auto max-w-[1440px]">
           {activeTab === 'overview' && (
             <OverviewView
               currentStudyDate={currentStudyDate}
