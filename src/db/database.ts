@@ -24,10 +24,10 @@ export const MINI_TASKS_ENTRY_SENTINEL = '__mini_tasks_meta__';
 export const MINI_TASK_TEMPLATES_ACH_SENTINEL = '__mini_task_templates__';
 
 export const DEFAULT_MINI_TASK_TEMPLATES: MiniTaskTemplate[] = [
-  { id: 'drill-vocab', title: 'Write 5 vocab words', minutes: 10 },
-  { id: 'drill-table', title: 'Learn a table (15 multiplication table)', minutes: 10 },
-  { id: 'drill-squares-cubes', title: 'Learn squares & cubes', minutes: 10 },
-  { id: 'drill-mult-practice', title: 'Multiplication practice', minutes: 10 },
+  { id: 'drill-vocab', title: 'Write 5 vocab words', minutes: 0 },
+  { id: 'drill-table', title: 'Learn a table (15 multiplication table)', minutes: 0 },
+  { id: 'drill-squares-cubes', title: 'Learn squares & cubes', minutes: 0 },
+  { id: 'drill-mult-practice', title: 'Multiplication practice', minutes: 0 },
 ];
 
 export function getMiniTasksForDate(
@@ -55,12 +55,16 @@ export function getMiniTasksForDate(
     return existing;
   }
 
-  // For pending/draft days, merge any new templates added in settings while keeping existing progress/notes
+  // For pending/draft days, preserve user-entered minutes & notes while syncing template titles
   const existingMap = new Map(existing.map((item) => [item.id, item]));
   const merged = templates.map((t) => {
     const prev = existingMap.get(t.id);
     if (prev) {
-      return { ...prev, title: t.title, minutes: t.minutes };
+      return {
+        ...prev,
+        title: t.title,
+        minutes: typeof prev.minutes === 'number' ? prev.minutes : t.minutes,
+      };
     }
     return {
       id: t.id,

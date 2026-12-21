@@ -86,15 +86,30 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [drillNotesDraft, setDrillNotesDraft] = useState<Record<string, string>>(
     {}
   );
+  const [drillMinutesDraft, setDrillMinutesDraft] = useState<
+    Record<string, string>
+  >({});
   const [savingDrillId, setSavingDrillId] = useState<string | null>(null);
 
   useEffect(() => {
-    const map: Record<string, string> = {};
+    const notesMap: Record<string, string> = {};
+    const minsMap: Record<string, string> = {};
     for (const t of todayMiniTasks) {
-      map[t.id] = t.notes;
+      notesMap[t.id] = t.notes;
+      minsMap[t.id] = t.minutes > 0 ? String(t.minutes) : '';
     }
-    setDrillNotesDraft(map);
+    setDrillNotesDraft(notesMap);
+    setDrillMinutesDraft(minsMap);
   }, [todayMiniTasks]);
+
+  const parseDraftMinutes = (taskId: string, fallback: number): number => {
+    const raw = drillMinutesDraft[taskId];
+    if (raw === undefined) return fallback;
+    if (raw.trim() === '') return 0;
+    const n = Math.round(Number(raw));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(0, Math.min(240, n));
+  };
 
   const completedDrillsCount = useMemo(
     () => todayMiniTasks.filter((t) => t.completed).length,
@@ -111,6 +126,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           ? {
               ...t,
               completed: !t.completed,
+              minutes: parseDraftMinutes(t.id, t.minutes),
               notes: drillNotesDraft[t.id] ?? t.notes,
             }
           : t
@@ -121,14 +137,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
   };
 
-  const handleSaveDrillNotes = async (taskId: string) => {
+  const handleSaveDrillFields = async (taskId: string) => {
     const cur = todayMiniTasks.find((t) => t.id === taskId);
-    const draft = drillNotesDraft[taskId] ?? '';
-    if (!cur || cur.notes === draft) return;
+    if (!cur) return;
+    const draftNotes = drillNotesDraft[taskId] ?? '';
+    const draftMins = parseDraftMinutes(taskId, cur.minutes);
+    if (cur.notes === draftNotes && cur.minutes === draftMins) return;
     setSavingDrillId(taskId);
     try {
       const next = todayMiniTasks.map((t) =>
-        t.id === taskId ? { ...t, notes: draft } : t
+        t.id === taskId
+          ? { ...t, notes: draftNotes, minutes: draftMins }
+          : t
       );
       await onSaveMiniTasks(next);
     } finally {
@@ -575,7 +595,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-slate-400">
               <Quote className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>Daily Briefing</span>
+              <span>Daily Inspiration</span>
             </div>
             <blockquote className="font-display mt-4 text-lg font-medium leading-relaxed text-slate-100">
               “{quote.text}”
@@ -587,7 +607,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* Daily Mandatory Drills (10m each) */}
+      {/* Daily Mandatory Drills */}
       <div className="surface-card p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -608,7 +628,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
-              Each completed drill adds +10m to today&apos;s study time. Complete all + study &gt;6h for a Bonus Rating.
+              Enter the minutes spent on each drill and check it off to add to today&apos;s total. Complete all + study &gt;6h for a Bonus Rating.
             </p>
           </div>
 
@@ -653,15 +673,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       </div>
                     </div>
                   </label>
-                  <span
-                    className={`font-mono-timer shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${
-                      task.completed
-                        ? 'bg-[var(--accent)]/20 text-[var(--accent-text)]'
-                        : 'bg-white/[0.05] text-slate-400'
-                    }`}
-                  >
-                    +{task.minutes}m
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-[#07090d]/80 px-2 py-0.5">
+                    <input
+                      type="number"
+                      min={0}
+                      max={240}
+                      value={drillMinutesDraft[task.id] ?? ''}
+                      onChange={(e) =>
+                        setDrillMinutesDraft((prev) => ({
+                          ...prev,
+                          [task.id]: e.target.value,
+                        }))
+                      }
+                      onBlur={() => handleSaveDrillFields(task.id)}
+                      placeholder="0"
+                      aria-label={`Minutes spent on ${task.title}`}
+                      className="font-mono-timer w-10 bg-transparent text-right text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none"
+                    />
+                    <span className="text-[11px] text-slate-400">min</span>
+                  </div>
                 </div>
 
                 <textarea
@@ -673,7 +703,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       [task.id]: e.target.value,
                     }))
                   }
-                  onBlur={() => handleSaveDrillNotes(task.id)}
+                  onBlur={() => handleSaveDrillFields(task.id)}
                   placeholder="What did you actually practice? (auto-saves on click away)"
                   className="mt-3 w-full resize-none rounded-lg border border-white/[0.08] bg-[#07090d]/80 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[var(--accent)]/50 focus:outline-none"
                 />

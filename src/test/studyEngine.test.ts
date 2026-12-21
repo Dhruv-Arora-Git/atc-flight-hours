@@ -730,22 +730,32 @@ describe('Cloud JSON Backup Export, Validation & Restore', () => {
   });
 });
 
-describe('Daily Mandatory Drills (+10m each & >6h Bonus Rating)', () => {
-  it('adds +10m per completed drill to totalRecordedMs and awards bonus rating only when all done and >6h', async () => {
+describe('Daily Mandatory Drills (custom time spent & >6h Bonus Rating)', () => {
+  it('defaults drills to 0m, adds user-entered drill minutes to totalRecordedMs, preserves custom minutes on reload, and awards bonus rating when all done and >6h', async () => {
     const data = await adapter.loadAll(USER_A);
     const tasks = getMiniTasksForDate(data.settings, null);
     expect(tasks.length).toBe(4);
     expect(DEFAULT_MINI_TASK_TEMPLATES[0].title).toContain('5 vocab words');
+    expect(tasks.every((t) => t.minutes === 0)).toBe(true);
 
-    // Complete all 4 drills (4 * 10m = 40m = 2,400,000 ms)
-    const completedTasks = tasks.map((t) => ({
+    // Checking drills with default 0 minutes must NOT add +10m automatically
+    const completedZeroMinutes = tasks.map((t) => ({
       ...t,
+      completed: true,
+    }));
+    expect(computeMiniTasksDurationMs(completedZeroMinutes)).toBe(0);
+
+    // Enter actual time spent per drill (15 + 12 + 8 + 10 = 45m) and mark completed
+    const enteredMinutes = [15, 12, 8, 10];
+    const completedTasks = tasks.map((t, idx) => ({
+      ...t,
+      minutes: enteredMinutes[idx],
       completed: true,
       notes: 'Practiced thoroughly',
     }));
-    expect(computeMiniTasksDurationMs(completedTasks)).toBe(40 * 60000);
+    expect(computeMiniTasksDurationMs(completedTasks)).toBe(45 * 60000);
 
-    // Finalize report with 6h subject study + 40m drills = 6h 40m (> 6h)
+    // Finalize report with 6h subject study + 45m drills = 6h 45m (> 6h)
     const saved = await saveDailyReportToCloud(
       adapter,
       USER_A,
@@ -773,7 +783,11 @@ describe('Daily Mandatory Drills (+10m each & >6h Bonus Rating)', () => {
       }
     );
 
-    expect(saved.report.totalRecordedMs).toBe(6 * 3600000 + 40 * 60000);
+    expect(saved.report.totalRecordedMs).toBe(6 * 3600000 + 45 * 60000);
+
+    // Reloading tasks for that report preserves user-entered minutes (does not overwrite with template 0)
+    const reloadedTasks = getMiniTasksForDate(data.settings, saved.report);
+    expect(reloadedTasks.map((t) => t.minutes)).toEqual([15, 12, 8, 10]);
 
     // Bonus rating awarded when all drills done AND > 6 hours (base 3 stars -> 4 stars!)
     const ratingWithBonus = getFlightRating(

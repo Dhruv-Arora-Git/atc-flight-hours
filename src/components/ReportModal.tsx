@@ -594,7 +594,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold uppercase tracking-wider text-slate-300">
-                      Daily Mandatory Drills (+10m each)
+                      Daily Mandatory Drills
                     </span>
                     <span className="font-mono-timer text-[var(--accent-text)]">
                       {miniTasks.filter((t) => t.completed).length}/
@@ -607,7 +607,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                         key={task.id}
                         className="flex flex-col gap-2 rounded-lg border border-white/[0.06] bg-[#07090d]/70 p-2.5 sm:flex-row sm:items-center"
                       >
-                        <label className="flex min-w-[210px] cursor-pointer items-center gap-2.5 text-xs text-slate-200">
+                        <label className="flex min-w-[190px] cursor-pointer items-center gap-2.5 text-xs text-slate-200">
                           <input
                             type="checkbox"
                             disabled={readOnly}
@@ -624,10 +624,33 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                             className="h-4 w-4 rounded border-white/20 bg-[#07090d] accent-[var(--accent)]"
                           />
                           <span>{task.title}</span>
-                          <span className="font-mono-timer text-[10px] text-slate-400">
-                            +{task.minutes}m
-                          </span>
                         </label>
+                        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#0d1117] px-2 py-1">
+                          <input
+                            type="number"
+                            min={0}
+                            max={240}
+                            disabled={readOnly}
+                            value={task.minutes || ''}
+                            placeholder="0"
+                            onChange={(e) => {
+                              const mins = Math.max(
+                                0,
+                                Math.min(240, Number(e.target.value) || 0)
+                              );
+                              setMiniTasks((prev) =>
+                                prev.map((t) =>
+                                  t.id === task.id
+                                    ? { ...t, minutes: mins }
+                                    : t
+                                )
+                              );
+                            }}
+                            aria-label={`Minutes for ${task.title}`}
+                            className="font-mono-timer w-10 bg-transparent text-right text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none disabled:opacity-60"
+                          />
+                          <span className="text-[11px] text-slate-400">m</span>
+                        </div>
                         <input
                           type="text"
                           disabled={readOnly}

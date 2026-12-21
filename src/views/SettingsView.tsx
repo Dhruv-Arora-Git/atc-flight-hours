@@ -791,7 +791,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Daily Mandatory Drills
             </h2>
             <p className="text-xs text-slate-400">
-              Customize titles (e.g., 5 vocab words → 7 vocab words, 15× table → 16× table) and duration
+              Customize drill titles (e.g., 5 vocab words → 7 vocab words, 15× table → 16× table) and optional default minutes (leave 0 to enter actual time spent each day)
             </p>
           </div>
           <button
@@ -802,7 +802,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {
                   id: makeId('drill'),
                   title: 'New daily drill',
-                  minutes: 10,
+                  minutes: 0,
                 },
               ])
             }
@@ -836,11 +836,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex items-center gap-1.5">
                 <input
                   type="number"
-                  min={1}
-                  max={120}
+                  min={0}
+                  max={240}
                   value={tpl.minutes}
                   onChange={(e) => {
-                    const mins = Math.max(1, Number(e.target.value) || 10);
+                    const parsed = parseInt(e.target.value, 10);
+                    const mins = Number.isFinite(parsed)
+                      ? Math.max(0, Math.min(240, parsed))
+                      : 0;
                     setDrillTemplates((prev) =>
                       prev.map((item, i) =>
                         i === idx ? { ...item, minutes: mins } : item
