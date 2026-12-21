@@ -181,7 +181,7 @@ export function App() {
         onEnterFullFocus={() => setFullFocusOpen(true)}
       />
 
-      <main className="flex-1 overflow-y-auto px-4 py-6 pb-24 sm:px-8 lg:px-10 lg:py-8 lg:pb-10">
+      <main className="min-w-0 flex-1 overflow-y-auto px-4 py-6 pb-24 sm:px-8 lg:px-10 lg:py-8 lg:pb-10">
         {/* Mobile & Failed-Save Cloud Status Banner */}
         {(syncStatus === 'failed' || syncStatus === 'offline') && (
           <div
