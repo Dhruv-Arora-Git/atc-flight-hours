@@ -435,17 +435,39 @@ function achievementToRow(userId: string, a: AchievementUnlock) {
   };
 }
 
-// ---------- Retry Helper ----------
+// ---------- Retry & Timeout Helper ----------
+
+export async function withTimeout<T>(
+  operation: () => Promise<T>,
+  timeoutMs = 10000,
+  label = 'Database request'
+): Promise<T> {
+  if (timeoutMs <= 0) return operation();
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation(),
+      new Promise<T>((_, reject) => {
+        timerId = setTimeout(() => {
+          reject(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timerId !== undefined) clearTimeout(timerId);
+  }
+}
 
 export async function withRetry<T>(
   operation: () => Promise<T>,
   maxAttempts = 3,
-  baseDelayMs = 350
+  baseDelayMs = 250,
+  timeoutMs = 10000
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      return await operation();
+      return await withTimeout(operation, timeoutMs);
     } catch (err) {
       lastError = err;
       if (attempt < maxAttempts) {
@@ -576,10 +598,21 @@ export class SupabaseStorageAdapter implements StudyStorageAdapter {
       await this.upsertSettings(userId, settings);
     }
 
+    const sessions = (sessRes.data ?? []).map(rowToSession);
+    let activeTimer = timerRes.data
+      ? rowToActiveTimer(timerRes.data)
+      : undefined;
+
+    // Self-heal if a past network failure left an active_timers row after study_sessions already persisted
+    if (activeTimer && isActiveTimerAlreadySaved(activeTimer, sessions)) {
+      activeTimer = undefined;
+      this.deleteActiveTimer(userId).catch(() => {});
+    }
+
     return {
       subjects,
-      sessions: (sessRes.data ?? []).map(rowToSession),
-      activeTimer: timerRes.data ? rowToActiveTimer(timerRes.data) : undefined,
+      sessions,
+      activeTimer,
       dailyReports: (repRes.data ?? []).map(rowToReport),
       settings,
       achievements,
@@ -766,6 +799,162 @@ export function makeId(prefix = 'id'): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+export function isActiveTimerAlreadySaved(
+  active: ActiveTimerState | undefined | null,
+  sessions: StudySession[]
+): boolean {
+  if (!active) return false;
+  const idPrefix = `sess-${active.subjectId}-${active.sessionStartTimestamp}-`;
+  return sessions.some(
+    (s) =>
+      s.id.startsWith(idPrefix) ||
+      (s.subjectId === active.subjectId &&
+        s.startedAt === active.sessionStartTimestamp)
+  );
+}
+
+export function buildNewActiveTimer(
+  subjectId: string,
+  settings: AppSettings,
+  now = Date.now(),
+  initialNotes = ''
+): ActiveTimerState {
+  return {
+    id: 'current',
+    subjectId,
+    studyDate: getEffectiveCurrentStudyDate(settings, now),
+    status: 'running',
+    sessionStartTimestamp: now,
+    lastResumedAt: now,
+    accumulatedMsBeforeResume: 0,
+    notes: initialNotes,
+    updatedAt: now,
+  };
+}
+
+export function buildPausedActiveTimer(
+  active: ActiveTimerState,
+  now = Date.now()
+): ActiveTimerState {
+  if (active.status === 'paused') return active;
+  return {
+    ...active,
+    status: 'paused',
+    lastResumedAt: null,
+    accumulatedMsBeforeResume: getActiveTimerElapsedMs(active, now),
+    updatedAt: now,
+  };
+}
+
+export function buildResumedActiveTimer(
+  active: ActiveTimerState,
+  now = Date.now()
+): ActiveTimerState {
+  if (active.status === 'running') return active;
+  return {
+    ...active,
+    status: 'running',
+    lastResumedAt: now,
+    updatedAt: now,
+  };
+}
+
+export function buildSessionsFromActiveTimer(
+  active: ActiveTimerState,
+  settings: AppSettings,
+  now = Date.now(),
+  overrideNotes?: string
+): StudySession[] {
+  const totalElapsedMs = getActiveTimerElapsedMs(active, now);
+  if (totalElapsedMs < 1000) return [];
+
+  const notes = (
+    overrideNotes !== undefined ? overrideNotes : active.notes
+  ).trim();
+  const endTs = Math.max(active.sessionStartTimestamp + 1000, now);
+
+  if (settings.resetMode === 'manual') {
+    return [
+      {
+        id: `sess-${active.subjectId}-${active.sessionStartTimestamp}-0`,
+        subjectId: active.subjectId,
+        studyDate: active.studyDate,
+        startedAt: active.sessionStartTimestamp,
+        endedAt: endTs,
+        durationMs: totalElapsedMs,
+        notes,
+        source: 'timer',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+  }
+
+  const segments = splitIntervalByStudyDay(
+    active.sessionStartTimestamp,
+    endTs,
+    totalElapsedMs,
+    settings.dayBoundaryHour
+  );
+  return segments.map((seg, idx) => ({
+    id: `sess-${active.subjectId}-${active.sessionStartTimestamp}-${idx}`,
+    subjectId: active.subjectId,
+    studyDate: seg.studyDate,
+    startedAt: seg.startedAt,
+    endedAt: seg.endedAt,
+    durationMs: seg.durationMs,
+    notes,
+    source: 'timer' as const,
+    createdAt: now,
+    updatedAt: now,
+  }));
+}
+
+export interface StopTimerResult {
+  savedSessions: StudySession[];
+  activeTimerCleared: boolean;
+  cleanupError?: Error;
+}
+
+/**
+ * Persists study_sessions first, then clears active_timers.
+ * If insertSessions succeeds and deleteActiveTimer fails, returns savedSessions with
+ * activeTimerCleared = false so the UI never double-counts or loses confirmed sessions.
+ */
+export async function stopAndPersistActiveTimerDetailed(
+  adapter: StudyStorageAdapter,
+  userId: string,
+  active: ActiveTimerState | undefined,
+  settings: AppSettings,
+  now = Date.now(),
+  overrideNotes?: string
+): Promise<StopTimerResult> {
+  if (!active) return { savedSessions: [], activeTimerCleared: true };
+
+  const savedSessions = buildSessionsFromActiveTimer(
+    active,
+    settings,
+    now,
+    overrideNotes
+  );
+
+  if (savedSessions.length > 0) {
+    await withRetry(() => adapter.insertSessions(userId, savedSessions));
+  }
+
+  try {
+    await withRetry(() => adapter.deleteActiveTimer(userId));
+    return { savedSessions, activeTimerCleared: true };
+  } catch (err) {
+    return {
+      savedSessions,
+      activeTimerCleared: false,
+      cleanupError:
+        err instanceof Error ? err : new Error('Failed to clear active timer'),
+    };
+  }
+}
+
 /**
  * Stops the active timer and confirms session persistence in PostgreSQL BEFORE
  * clearing the active timer row. Never reports a session as saved until DB confirms.
@@ -780,51 +969,15 @@ export async function stopAndPersistActiveTimer(
 ): Promise<StudySession[]> {
   if (!active) return [];
 
-  const totalElapsedMs = getActiveTimerElapsedMs(active, now);
-  const notes = overrideNotes !== undefined ? overrideNotes : active.notes;
+  const savedSessions = buildSessionsFromActiveTimer(
+    active,
+    settings,
+    now,
+    overrideNotes
+  );
 
-  let savedSessions: StudySession[] = [];
-  if (totalElapsedMs >= 1000) {
-    const endTs = Math.max(active.sessionStartTimestamp + 1000, now);
-    if (settings.resetMode === 'manual') {
-      savedSessions = [
-        {
-          id: `sess-${active.subjectId}-${active.sessionStartTimestamp}-0`,
-          subjectId: active.subjectId,
-          studyDate: active.studyDate,
-          startedAt: active.sessionStartTimestamp,
-          endedAt: endTs,
-          durationMs: totalElapsedMs,
-          notes: notes.trim(),
-          source: 'timer',
-          createdAt: now,
-          updatedAt: now,
-        },
-      ];
-    } else {
-      const segments = splitIntervalByStudyDay(
-        active.sessionStartTimestamp,
-        endTs,
-        totalElapsedMs,
-        settings.dayBoundaryHour
-      );
-      savedSessions = segments.map((seg, idx) => ({
-        id: `sess-${active.subjectId}-${active.sessionStartTimestamp}-${idx}`,
-        subjectId: active.subjectId,
-        studyDate: seg.studyDate,
-        startedAt: seg.startedAt,
-        endedAt: seg.endedAt,
-        durationMs: seg.durationMs,
-        notes: notes.trim(),
-        source: 'timer' as const,
-        createdAt: now,
-        updatedAt: now,
-      }));
-    }
-
-    if (savedSessions.length > 0) {
-      await withRetry(() => adapter.insertSessions(userId, savedSessions));
-    }
+  if (savedSessions.length > 0) {
+    await withRetry(() => adapter.insertSessions(userId, savedSessions));
   }
 
   await withRetry(() => adapter.deleteActiveTimer(userId));
@@ -865,19 +1018,7 @@ export async function startSubjectTimer(
     );
   }
 
-  const studyDate = getEffectiveCurrentStudyDate(settings, now);
-  const next: ActiveTimerState = {
-    id: 'current',
-    subjectId,
-    studyDate,
-    status: 'running',
-    sessionStartTimestamp: now,
-    lastResumedAt: now,
-    accumulatedMsBeforeResume: 0,
-    notes: initialNotes,
-    updatedAt: now,
-  };
-
+  const next = buildNewActiveTimer(subjectId, settings, now, initialNotes);
   await withRetry(() => adapter.upsertActiveTimer(userId, next));
   return { activeTimer: next, savedSessions };
 }
@@ -891,14 +1032,7 @@ export async function pauseActiveTimer(
   if (!active) return null;
   if (active.status === 'paused') return active;
 
-  const elapsed = getActiveTimerElapsedMs(active, now);
-  const updated: ActiveTimerState = {
-    ...active,
-    status: 'paused',
-    lastResumedAt: null,
-    accumulatedMsBeforeResume: elapsed,
-    updatedAt: now,
-  };
+  const updated = buildPausedActiveTimer(active, now);
   await withRetry(() => adapter.upsertActiveTimer(userId, updated));
   return updated;
 }
@@ -914,12 +1048,7 @@ export async function resumeActiveTimer(
   }
   if (active.status === 'running') return active;
 
-  const updated: ActiveTimerState = {
-    ...active,
-    status: 'running',
-    lastResumedAt: now,
-    updatedAt: now,
-  };
+  const updated = buildResumedActiveTimer(active, now);
   await withRetry(() => adapter.upsertActiveTimer(userId, updated));
   return updated;
 }

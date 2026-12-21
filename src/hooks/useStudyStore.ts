@@ -3,22 +3,22 @@ import { User } from '@supabase/supabase-js';
 import {
   AllUserStudyData,
   StudyStorageAdapter,
+  buildNewActiveTimer,
+  buildPausedActiveTimer,
   buildReportEntriesForDate,
+  buildResumedActiveTimer,
   computeMiniTasksDurationMs,
   createDefaultSettings,
   createDefaultSupabaseAdapter,
   getActiveTimerElapsedMs,
   getEffectiveCurrentStudyDate,
   getMiniTasksForDate,
+  isActiveTimerAlreadySaved,
   makeId,
-  pauseActiveTimer,
-  resumeActiveTimer,
   saveDailyReportToCloud,
-  startSubjectTimer,
-  stopAndPersistActiveTimer,
+  stopAndPersistActiveTimerDetailed,
   syncAchievementsInCloud,
   toggleSickDayInCloud,
-  updateActiveTimerNotes,
   withRetry,
 } from '../db/database';
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
@@ -125,7 +125,9 @@ export function useStudyData() {
     achievementUnlocks,
   };
 
-  // Auth subscription
+  const userId = user?.id ?? null;
+
+  // Auth subscription — ignore token refreshes when user ID is unchanged
   useEffect(() => {
     if (!supabase) {
       setAuthReady(true);
@@ -135,7 +137,8 @@ export function useStudyData() {
     let mounted = true;
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
-      setUser(data.session?.user ?? null);
+      const nextUser = data.session?.user ?? null;
+      setUser((prev) => (prev?.id === nextUser?.id ? prev : nextUser));
       setAuthReady(true);
     });
 
@@ -143,7 +146,8 @@ export function useStudyData() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
-      setUser(session?.user ?? null);
+      const nextUser = session?.user ?? null;
+      setUser((prev) => (prev?.id === nextUser?.id ? prev : nextUser));
       setAuthReady(true);
     });
 
@@ -155,11 +159,11 @@ export function useStudyData() {
 
   const refreshFromCloud = useCallback(async () => {
     const adapter = adapterRef.current;
-    if (!adapter || !user) return;
+    if (!adapter || !userId) return;
     setLoadError(null);
     try {
       const all: AllUserStudyData = await withRetry(() =>
-        adapter.loadAll(user.id)
+        adapter.loadAll(userId)
       );
       setSubjects(all.subjects);
       setSessions(all.sessions);
@@ -175,11 +179,11 @@ export function useStudyData() {
         err instanceof Error ? err.message : 'Failed to load data from Supabase.'
       );
     }
-  }, [user]);
+  }, [userId]);
 
-  // Load user's PostgreSQL data whenever authenticated user changes
+  // Load user's PostgreSQL data only when userId actually changes (not on JWT token refresh)
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setDataLoaded(false);
       setSubjects([]);
       setSessions([]);
@@ -191,17 +195,17 @@ export function useStudyData() {
       return;
     }
     refreshFromCloud();
-  }, [user, refreshFromCloud]);
+  }, [userId, refreshFromCloud]);
 
   // Helper to run any cloud write, never claiming saved until DB confirms,
   // and queuing failed writes in memory for retry.
   const runCloudMutation = useCallback(
     async <T,>(
       label: string,
-      op: (adapter: StudyStorageAdapter, userId: string) => Promise<T>
+      op: (adapter: StudyStorageAdapter, uid: string) => Promise<T>
     ): Promise<T> => {
       const adapter = adapterRef.current;
-      if (!adapter || !user) {
+      if (!adapter || !userId) {
         throw new Error('Not signed in to Supabase.');
       }
       const opId = makeId('op');
@@ -209,9 +213,9 @@ export function useStudyData() {
       setSyncError(null);
 
       try {
-        const result = await op(adapter, user.id);
+        const result = await op(adapter, userId);
         setLastSavedAt(Date.now());
-        setFailedOps((prev) => prev.filter((item) => item.id !== opId));
+        setFailedOps((prev) => prev.filter((item) => item.id !== opId && item.label !== label));
         return result;
       } catch (err) {
         const msg =
@@ -223,7 +227,7 @@ export function useStudyData() {
             id: opId,
             label,
             run: async () => {
-              await op(adapter, user.id);
+              await op(adapter, userId);
             },
           },
         ]);
@@ -232,7 +236,7 @@ export function useStudyData() {
         setSavingCount((c) => Math.max(0, c - 1));
       }
     },
-    [user]
+    [userId]
   );
 
   const retryFailedSaves = useCallback(async () => {
@@ -313,7 +317,12 @@ export function useStudyData() {
         map.set(s.subjectId, (map.get(s.subjectId) ?? 0) + s.durationMs);
       }
     }
-    if (activeTimer && activeTimer.studyDate === currentStudyDate) {
+    // Defensive guard: never double-count if activeTimer already matches a saved session
+    if (
+      activeTimer &&
+      activeTimer.studyDate === currentStudyDate &&
+      !isActiveTimerAlreadySaved(activeTimer, sessions)
+    ) {
       map.set(
         activeTimer.subjectId,
         (map.get(activeTimer.subjectId) ?? 0) + activeTimerElapsedMs
@@ -389,137 +398,252 @@ export function useStudyData() {
     dailyReports.length,
   ]);
 
-  // Debounced active timer notes sync & single-flight timer lock
+  // Debounced active timer notes sync & ordered FIFO cloud queue
   const notesDebounceRef = useRef<number | null>(null);
-  const timerInFlightRef = useRef(false);
+  const timerQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const stoppingRef = useRef(false);
   const [timerBusy, setTimerBusy] = useState(false);
 
-  const runTimerLocked = useCallback(
-    async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
-      if (timerInFlightRef.current) {
-        // Ignore rapid duplicate clicks while an active timer DB operation is in flight
-        return undefined;
+  const enqueueTimerOp = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = timerQueueRef.current.then(fn, fn);
+    timerQueueRef.current = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
+  }, []);
+
+  const persistStopSnapshot = useCallback(
+    async (
+      frozenTimer: ActiveTimerState,
+      stopNow: number,
+      overrideNotes?: string
+    ): Promise<StudySession[]> => {
+      const snap = stateRef.current;
+      const res = await runCloudMutation(
+        'Save study session',
+        async (adapter, uid) =>
+          stopAndPersistActiveTimerDetailed(
+            adapter,
+            uid,
+            frozenTimer,
+            snap.settings,
+            stopNow,
+            overrideNotes
+          )
+      );
+
+      // Commit confirmed sessions immediately after insertSessions succeeded
+      if (res.savedSessions.length > 0) {
+        setSessions((prev) => {
+          const map = new Map(prev.map((s) => [s.id, s]));
+          for (const s of res.savedSessions) map.set(s.id, s);
+          return Array.from(map.values());
+        });
       }
-      timerInFlightRef.current = true;
-      setTimerBusy(true);
+
+      // Clear activeTimer in state so it is never double-counted
+      stateRef.current.activeTimer = undefined;
+      setActiveTimer(undefined);
+
+      // Remove any stale 'Sync active timer' retry left over from earlier offline start/pause
+      setFailedOps((prev) =>
+        prev.filter((item) => item.label !== 'Sync active timer')
+      );
+
+      // If deleting active_timers failed after insertSessions succeeded, queue only the cleanup
+      if (!res.activeTimerCleared && res.cleanupError && adapterRef.current && userId) {
+        const adapter = adapterRef.current;
+        const uid = userId;
+        setSyncError(`Clear active timer: ${res.cleanupError.message}`);
+        setFailedOps((prev) => [
+          ...prev.filter((item) => item.label !== 'Clear active timer'),
+          {
+            id: makeId('op'),
+            label: 'Clear active timer',
+            run: async () => {
+              await withRetry(() => adapter.deleteActiveTimer(uid));
+            },
+          },
+        ]);
+      }
+
+      return res.savedSessions;
+    },
+    [runCloudMutation, userId]
+  );
+
+  // ---------- Cloud-Verified Actions (Instant UI + Ordered FIFO Cloud Sync) ----------
+
+  const pauseTimer = useCallback(async () => {
+    if (stoppingRef.current) return null;
+    const cur = stateRef.current.activeTimer;
+    if (!cur || cur.status === 'paused') return cur ?? null;
+
+    // Instant 0ms UI update
+    const updated = buildPausedActiveTimer(cur, Date.now());
+    stateRef.current.activeTimer = updated;
+    setActiveTimer(updated);
+
+    return enqueueTimerOp(async () => {
+      await runCloudMutation('Sync active timer', (adapter, uid) =>
+        withRetry(() => adapter.upsertActiveTimer(uid, updated))
+      );
+      return updated;
+    });
+  }, [enqueueTimerOp, runCloudMutation]);
+
+  const resumeTimer = useCallback(async () => {
+    if (stoppingRef.current) return stateRef.current.activeTimer ?? null;
+    const cur = stateRef.current.activeTimer;
+    if (!cur) throw new Error('No active timer to resume.');
+    if (cur.status === 'running') return cur;
+
+    // Instant 0ms UI update
+    const updated = buildResumedActiveTimer(cur, Date.now());
+    stateRef.current.activeTimer = updated;
+    setActiveTimer(updated);
+
+    return enqueueTimerOp(async () => {
+      await runCloudMutation('Sync active timer', (adapter, uid) =>
+        withRetry(() => adapter.upsertActiveTimer(uid, updated))
+      );
+      return updated;
+    });
+  }, [enqueueTimerOp, runCloudMutation]);
+
+  const startTimer = useCallback(
+    async (subjectId: string, notes = '') => {
+      if (stoppingRef.current) return undefined;
+      const cur = stateRef.current.activeTimer;
+
+      // Same subject already paused -> instant resume
+      if (cur && cur.subjectId === subjectId && cur.status === 'paused') {
+        return resumeTimer();
+      }
+      // Same subject already running -> no-op
+      if (cur && cur.subjectId === subjectId && cur.status === 'running') {
+        return cur;
+      }
+
       if (notesDebounceRef.current) {
         window.clearTimeout(notesDebounceRef.current);
         notesDebounceRef.current = null;
       }
-      try {
-        return await fn();
-      } finally {
-        timerInFlightRef.current = false;
-        setTimerBusy(false);
-      }
-    },
-    []
-  );
 
-  // ---------- Cloud-Verified Actions ----------
-
-  const startTimer = useCallback(
-    async (subjectId: string, notes = '') => {
-      return runTimerLocked(async () => {
-        const snap = stateRef.current;
-        const res = await runCloudMutation('Start timer', (adapter, uid) =>
-          startSubjectTimer(
-            adapter,
-            uid,
-            subjectId,
-            snap.activeTimer,
-            snap.settings,
-            Date.now(),
-            notes
-          )
+      // No active timer -> instant 0ms start!
+      if (!cur) {
+        const next = buildNewActiveTimer(
+          subjectId,
+          stateRef.current.settings,
+          Date.now(),
+          notes
         );
-        if (res.savedSessions.length > 0) {
-          setSessions((prev) => {
-            const map = new Map(prev.map((s) => [s.id, s]));
-            for (const s of res.savedSessions) map.set(s.id, s);
-            return Array.from(map.values());
-          });
+        stateRef.current.activeTimer = next;
+        setActiveTimer(next);
+
+        return enqueueTimerOp(async () => {
+          await runCloudMutation('Sync active timer', (adapter, uid) =>
+            withRetry(() => adapter.upsertActiveTimer(uid, next))
+          );
+          return next;
+        });
+      }
+
+      // Switching from another active subject: freeze old timer at click time, save it, then start new one
+      const switchNow = Date.now();
+      stoppingRef.current = true;
+      setTimerBusy(true);
+      const frozenOld = buildPausedActiveTimer(cur, switchNow);
+      stateRef.current.activeTimer = frozenOld;
+      setActiveTimer(frozenOld);
+
+      return enqueueTimerOp(async () => {
+        try {
+          await persistStopSnapshot(frozenOld, switchNow);
+          const next = buildNewActiveTimer(
+            subjectId,
+            stateRef.current.settings,
+            switchNow,
+            notes
+          );
+          stateRef.current.activeTimer = next;
+          setActiveTimer(next);
+
+          await runCloudMutation('Sync active timer', (adapter, uid) =>
+            withRetry(() => adapter.upsertActiveTimer(uid, next))
+          );
+          return next;
+        } finally {
+          stoppingRef.current = false;
+          setTimerBusy(false);
         }
-        setActiveTimer(res.activeTimer);
-        return res.activeTimer;
       });
     },
-    [runCloudMutation, runTimerLocked]
+    [enqueueTimerOp, persistStopSnapshot, resumeTimer, runCloudMutation]
   );
-
-  const pauseTimer = useCallback(async () => {
-    return runTimerLocked(async () => {
-      const snap = stateRef.current;
-      const updated = await runCloudMutation('Pause timer', (adapter, uid) =>
-        pauseActiveTimer(adapter, uid, snap.activeTimer, Date.now())
-      );
-      if (updated) setActiveTimer(updated);
-      return updated;
-    });
-  }, [runCloudMutation, runTimerLocked]);
-
-  const resumeTimer = useCallback(async () => {
-    return runTimerLocked(async () => {
-      const snap = stateRef.current;
-      const updated = await runCloudMutation('Resume timer', (adapter, uid) =>
-        resumeActiveTimer(adapter, uid, snap.activeTimer, Date.now())
-      );
-      setActiveTimer(updated);
-      return updated;
-    });
-  }, [runCloudMutation, runTimerLocked]);
 
   const stopTimer = useCallback(
     async (overrideNotes?: string): Promise<StudySession[]> => {
-      const result = await runTimerLocked(async () => {
-        const snap = stateRef.current;
-        if (!snap.activeTimer) return [];
-        const saved = await runCloudMutation(
-          'Save study session',
-          (adapter, uid) =>
-            stopAndPersistActiveTimer(
-              adapter,
-              uid,
-              snap.activeTimer,
-              snap.settings,
-              Date.now(),
-              overrideNotes
-            )
-        );
-        // Only update UI state AFTER PostgreSQL confirms both insert + activeTimer clear
-        if (saved.length > 0) {
-          setSessions((prev) => {
-            const map = new Map(prev.map((s) => [s.id, s]));
-            for (const s of saved) map.set(s.id, s);
-            return Array.from(map.values());
-          });
+      if (stoppingRef.current) return [];
+      const cur = stateRef.current.activeTimer;
+      if (!cur) return [];
+
+      if (notesDebounceRef.current) {
+        window.clearTimeout(notesDebounceRef.current);
+        notesDebounceRef.current = null;
+      }
+
+      // Capture exact stop timestamp & freeze elapsed clock immediately on click
+      const stopNow = Date.now();
+      stoppingRef.current = true;
+      setTimerBusy(true);
+      const frozen = buildPausedActiveTimer(cur, stopNow);
+      stateRef.current.activeTimer = frozen;
+      setActiveTimer(frozen);
+
+      return enqueueTimerOp(async () => {
+        try {
+          return await persistStopSnapshot(frozen, stopNow, overrideNotes);
+        } finally {
+          stoppingRef.current = false;
+          setTimerBusy(false);
         }
-        setActiveTimer(undefined);
-        return saved;
       });
-      return result ?? [];
     },
-    [runCloudMutation, runTimerLocked]
+    [enqueueTimerOp, persistStopSnapshot]
   );
 
   const updateNotes = useCallback(
     (notes: string) => {
-      // Update in-memory draft immediately for responsive typing; persist to Supabase via debounce
-      setActiveTimer((prev) => (prev ? { ...prev, notes } : prev));
+      if (stoppingRef.current) return;
+      const cur = stateRef.current.activeTimer;
+      if (!cur) return;
+
+      const updated: ActiveTimerState = {
+        ...cur,
+        notes,
+        updatedAt: Date.now(),
+      };
+      stateRef.current.activeTimer = updated;
+      setActiveTimer(updated);
+
       if (notesDebounceRef.current) {
         window.clearTimeout(notesDebounceRef.current);
       }
       notesDebounceRef.current = window.setTimeout(() => {
-        const snap = stateRef.current;
-        if (!snap.activeTimer || timerInFlightRef.current) return;
-        runCloudMutation('Save timer notes', (adapter, uid) =>
-          updateActiveTimerNotes(adapter, uid, snap.activeTimer, notes)
+        const latest = stateRef.current.activeTimer;
+        if (!latest || stoppingRef.current) return;
+        enqueueTimerOp(() =>
+          runCloudMutation('Sync active timer', (adapter, uid) =>
+            withRetry(() => adapter.upsertActiveTimer(uid, latest))
+          )
         ).catch(() => {
           // Handled cleanly by syncStatus = 'failed' & retry queue
         });
       }, 600);
     },
-    [runCloudMutation]
+    [enqueueTimerOp, runCloudMutation]
   );
 
   const addManualSession = useCallback(

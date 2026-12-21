@@ -4,16 +4,22 @@ import {
   DEFAULT_MINI_TASK_TEMPLATES,
   INITIAL_SUBJECTS_SEED,
   StudyStorageAdapter,
+  buildNewActiveTimer,
+  buildPausedActiveTimer,
   buildReportEntriesForDate,
+  buildResumedActiveTimer,
+  buildSessionsFromActiveTimer,
   computeMiniTasksDurationMs,
   createDefaultSettings,
   getActiveTimerElapsedMs,
   getMiniTasksForDate,
+  isActiveTimerAlreadySaved,
   pauseActiveTimer,
   resumeActiveTimer,
   saveDailyReportToCloud,
   startSubjectTimer,
   stopAndPersistActiveTimer,
+  stopAndPersistActiveTimerDetailed,
   toggleSickDayInCloud,
   withRetry,
 } from '../db/database';
@@ -347,6 +353,125 @@ describe('Cloud Timer Recovery, Retries & Confirmation Guarantees', () => {
     expect(after.sessions.length).toBe(1);
     expect(after.sessions[0].durationMs).toBeGreaterThanOrEqual(3600000);
     expect(after.sessions[0].durationMs).toBeLessThan(3601000);
+  });
+
+  it('handles start -> rapid pause/resume cycles, <1s taps, and subject switching with exact math', async () => {
+    const data = await adapter.loadAll(USER_A);
+    const t0 = new Date(2026, 11, 21, 9, 0, 0).getTime();
+
+    // Pure state transitions: 10m run -> 5m pause -> 15m run -> 10m pause -> 5m run = 30m active
+    let timer = buildNewActiveTimer('sub-physics', data.settings, t0, 'Kinematics');
+    timer = buildPausedActiveTimer(timer, t0 + 10 * 60000);
+    expect(getActiveTimerElapsedMs(timer, t0 + 15 * 60000)).toBe(10 * 60000);
+    timer = buildResumedActiveTimer(timer, t0 + 15 * 60000);
+    timer = buildPausedActiveTimer(timer, t0 + 30 * 60000);
+    timer = buildResumedActiveTimer(timer, t0 + 40 * 60000);
+
+    const sessions = buildSessionsFromActiveTimer(
+      timer,
+      data.settings,
+      t0 + 45 * 60000
+    );
+    expect(sessions.length).toBe(1);
+    expect(sessions[0].durationMs).toBe(30 * 60000);
+
+    // Sub-1s accidental tap produces 0 sessions
+    const shortTimer = buildNewActiveTimer('sub-gk', data.settings, t0);
+    expect(
+      buildSessionsFromActiveTimer(shortTimer, data.settings, t0 + 400).length
+    ).toBe(0);
+
+    // Multi-subject switching sequence: Physics (20m) -> Math (15m) -> Math again (no-op) -> Stop
+    const s1 = await startSubjectTimer(
+      adapter,
+      USER_A,
+      'sub-physics',
+      undefined,
+      data.settings,
+      t0,
+      'Optics'
+    );
+    const s2 = await startSubjectTimer(
+      adapter,
+      USER_A,
+      'sub-mathematics',
+      s1.activeTimer,
+      data.settings,
+      t0 + 20 * 60000,
+      'Vectors'
+    );
+    expect(s2.savedSessions.length).toBe(1);
+    expect(s2.savedSessions[0].durationMs).toBe(20 * 60000);
+
+    // Clicking same running subject is a no-op
+    const s2Same = await startSubjectTimer(
+      adapter,
+      USER_A,
+      'sub-mathematics',
+      s2.activeTimer,
+      data.settings,
+      t0 + 25 * 60000
+    );
+    expect(s2Same.savedSessions.length).toBe(0);
+    expect(s2Same.activeTimer.sessionStartTimestamp).toBe(t0 + 20 * 60000);
+
+    await stopAndPersistActiveTimer(
+      adapter,
+      USER_A,
+      s2Same.activeTimer,
+      data.settings,
+      t0 + 35 * 60000
+    );
+
+    const finalState = await adapter.loadAll(USER_A);
+    expect(finalState.activeTimer).toBeUndefined();
+    expect(finalState.sessions.length).toBe(2);
+    const total = finalState.sessions.reduce((acc, s) => acc + s.durationMs, 0);
+    expect(total).toBe(35 * 60000);
+  });
+
+  it('prevents double-counting if insertSessions succeeds but deleteActiveTimer fails', async () => {
+    const data = await adapter.loadAll(USER_A);
+    const t0 = new Date(2026, 11, 21, 11, 0, 0).getTime();
+    const { activeTimer } = await startSubjectTimer(
+      adapter,
+      USER_A,
+      'sub-reasoning',
+      undefined,
+      data.settings,
+      t0,
+      'Puzzles'
+    );
+
+    // Make insertSessions succeed, then fail the next 3 deleteActiveTimer calls (exhausting 3 retries)
+    const origDelete = adapter.deleteActiveTimer.bind(adapter);
+    let deleteFails = 3;
+    adapter.deleteActiveTimer = async (uid: string) => {
+      if (deleteFails > 0) {
+        deleteFails -= 1;
+        throw new Error('Transient cleanup error');
+      }
+      return origDelete(uid);
+    };
+
+    const res = await stopAndPersistActiveTimerDetailed(
+      adapter,
+      USER_A,
+      activeTimer,
+      data.settings,
+      t0 + 45 * 60000
+    );
+    expect(res.savedSessions.length).toBe(1);
+    expect(res.savedSessions[0].durationMs).toBe(45 * 60000);
+    expect(res.activeTimerCleared).toBe(false);
+    expect(res.cleanupError).toBeDefined();
+
+    // Even if active_timers row was left behind in DB, isActiveTimerAlreadySaved catches it
+    const stateAfter = await adapter.loadAll(USER_A);
+    expect(
+      isActiveTimerAlreadySaved(stateAfter.activeTimer, stateAfter.sessions)
+    ).toBe(true);
+    expect(stateAfter.sessions.length).toBe(1);
   });
 });
 
