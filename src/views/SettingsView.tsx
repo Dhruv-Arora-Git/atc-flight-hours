@@ -833,14 +833,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 placeholder="Drill description..."
                 className="min-w-[200px] flex-1 rounded-lg border border-white/10 bg-[#07090d] px-3 py-1.5 text-sm text-slate-100"
               />
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#07090d] px-2.5 py-1.5">
                 <input
-                  type="number"
-                  min={0}
-                  max={240}
-                  value={tpl.minutes}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
+                  value={tpl.minutes || ''}
+                  placeholder="0"
                   onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
+                    const digits = e.target.value.replace(/\D/g, '');
+                    const parsed = digits === '' ? 0 : parseInt(digits, 10);
                     const mins = Number.isFinite(parsed)
                       ? Math.max(0, Math.min(240, parsed))
                       : 0;
@@ -850,7 +852,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       )
                     );
                   }}
-                  className="font-mono-timer w-16 rounded-lg border border-white/10 bg-[#07090d] px-2 py-1.5 text-center text-xs text-slate-100"
+                  className="font-mono-timer w-10 bg-transparent text-right text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none"
                 />
                 <span className="text-xs text-slate-400">min</span>
               </div>

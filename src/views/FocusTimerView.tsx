@@ -142,16 +142,11 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-slate-400">
-            Single-Focus Telemetry
-          </p>
-          <h1 className="font-display mt-1 text-3xl font-semibold tracking-tight text-slate-50">
-            Focus Timer
-          </h1>
-        </div>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
+          Focus Timer
+        </h1>
 
         {activeTimer && (
           <button
@@ -313,14 +308,9 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       {/* Today's Recorded Sessions Log */}
       <div className="surface-card p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-base font-semibold text-slate-100">
-              Today&apos;s Cloud-Verified Sessions
-            </h2>
-            <p className="text-xs text-slate-400">
-              Only sessions confirmed by Supabase PostgreSQL appear here
-            </p>
-          </div>
+          <h2 className="font-display text-base font-semibold text-slate-100">
+            Today&apos;s Sessions
+          </h2>
           <button
             onClick={() => setShowManualAdd((v) => !v)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[0.08]"

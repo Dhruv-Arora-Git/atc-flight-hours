@@ -625,18 +625,19 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                           />
                           <span>{task.title}</span>
                         </label>
-                        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#0d1117] px-2 py-1">
+                        <label className="flex shrink-0 cursor-text items-center gap-1 rounded-lg border border-white/10 bg-[#0d1117] px-2 py-1 focus-within:border-[var(--accent)]/60">
                           <input
-                            type="number"
-                            min={0}
-                            max={240}
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={3}
                             disabled={readOnly}
                             value={task.minutes || ''}
                             placeholder="0"
                             onChange={(e) => {
+                              const digits = e.target.value.replace(/\D/g, '');
                               const mins = Math.max(
                                 0,
-                                Math.min(240, Number(e.target.value) || 0)
+                                Math.min(240, Number(digits) || 0)
                               );
                               setMiniTasks((prev) =>
                                 prev.map((t) =>
@@ -647,10 +648,10 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                               );
                             }}
                             aria-label={`Minutes for ${task.title}`}
-                            className="font-mono-timer w-10 bg-transparent text-right text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none disabled:opacity-60"
+                            className="font-mono-timer w-8 bg-transparent text-right text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none disabled:opacity-60"
                           />
                           <span className="text-[11px] text-slate-400">m</span>
-                        </div>
+                        </label>
                         <input
                           type="text"
                           disabled={readOnly}
