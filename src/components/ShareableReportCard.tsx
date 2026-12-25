@@ -154,7 +154,7 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
 
   const handleCopyText = async () => {
     const lines = [
-      `Aurelia ATC — Daily Study Report`,
+      `FlightHours · ATC — Daily Study Report`,
       `${formatStudyDateLong(report.studyDate)}`,
       report.isSickDay
         ? `Status: Sick / Recovery Day${report.sickDayReason ? ` (${report.sickDayReason})` : ''} · Studied: ${formatDurationHM(report.totalRecordedMs)}`
@@ -193,7 +193,7 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
         <div>
           <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--accent)]">
             <Radar className="h-3.5 w-3.5" />
-            <span>Aurelia ATC · Daily Study Summary</span>
+            <span>FlightHours · ATC · Daily Study Summary</span>
           </div>
           <h3 className="font-display mt-1.5 text-2xl font-semibold tracking-tight text-slate-50">
             {formatStudyDateLong(report.studyDate)}

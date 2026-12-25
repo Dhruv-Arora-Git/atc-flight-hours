@@ -121,10 +121,10 @@ VITE_SUPABASE_ANON_KEY=your-publishable-anon-key`}
           </div>
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-50">
-              Aurelia ATC
+              FlightHours · ATC
             </h1>
             <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-slate-400">
-              Cloud Study Command Center
+              AAI Study Timer · Cloud Sync
             </p>
           </div>
         </div>

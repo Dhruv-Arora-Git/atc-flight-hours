@@ -262,7 +262,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `aurelia-atc-backup-${currentStudyDate}.json`;
+      a.download = `flighthours-atc-backup-${currentStudyDate}.json`;
       a.click();
       URL.revokeObjectURL(url);
       setStatusBanner('JSON backup exported and checksummed successfully.');
@@ -281,7 +281,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `aurelia-atc-analytics-${currentStudyDate}.csv`;
+    a.download = `flighthours-atc-analytics-${currentStudyDate}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     setStatusBanner('Finalized analytics CSV exported.');

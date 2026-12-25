@@ -218,7 +218,7 @@ export function App() {
         {/* Mobile Compact Online / Saving Bar */}
         <div className="mx-auto mb-4 flex max-w-[1440px] items-center justify-between rounded-xl border border-white/[0.06] bg-[#0a0d12] px-3 py-2 text-[11px] lg:hidden">
           <span className="font-display font-semibold text-slate-200">
-            Aurelia ATC
+            FlightHours · ATC
           </span>
           <span className="flex items-center gap-1.5 text-slate-300">
             {syncStatus === 'saving' && (

@@ -1,4 +1,4 @@
-# Aurelia ATC — Personal Study Command Center
+# FlightHours · ATC — Study Timer & Flight Log
 
 A personal AAI ATC study timer, daily report system, and analytics tracker hosted on **GitHub Pages** and backed directly by **Supabase PostgreSQL + Supabase Auth** (zero IndexedDB or `localStorage` data storage).
 
@@ -32,5 +32,5 @@ npm run dev
 3. In **Settings → Secrets and variables → Actions**, add:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-4. Push to `main` (or trigger **Actions → Deploy Aurelia ATC to GitHub Pages** manually).
-# aurelia-study-tracker
+4. Push to `main` (or trigger **Actions → Deploy FlightHours ATC to GitHub Pages** manually).
+# atc-flight-hours

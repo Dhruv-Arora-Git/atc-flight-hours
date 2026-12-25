@@ -12,10 +12,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Aurelia ATC — Personal Study Command Center',
-        short_name: 'Aurelia ATC',
+        name: 'FlightHours · ATC — Study Timer & Log',
+        short_name: 'FlightHours ATC',
         description:
-          'Personal AAI ATC study timer, daily report verification, and cloud-synced analytics.',
+          'Personal AAI ATC study timer, daily report verification, and cloud-synced flight log.',
         theme_color: '#07090d',
         background_color: '#07090d',
         display: 'standalone',

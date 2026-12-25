@@ -1,4 +1,4 @@
-name: Deploy Aurelia ATC to GitHub Pages
+name: Deploy FlightHours ATC to GitHub Pages
 
 on:
   push:

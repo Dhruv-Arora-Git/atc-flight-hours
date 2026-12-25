@@ -84,8 +84,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Radar className="h-4 w-4" />
           </div>
           <div>
-            <div className="font-display text-lg font-semibold leading-none tracking-tight text-zinc-100">
-              Aurelia ATC
+            <div className="font-display whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-zinc-100">
+              FlightHours · ATC
             </div>
             <div className="mt-1 text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">
               AAI Prep · Cloud
